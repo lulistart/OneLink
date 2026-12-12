@@ -3,6 +3,7 @@ import { query, transaction } from "./db";
 import { sha256, token, equal } from "./security";
 import { appUrl, demoMode, production } from "./env";
 import { BusinessError } from "./authz";
+import { isAllowedRequestOrigin } from "./origin";
 import type { User } from "./types";
 
 export { BusinessError, requireUser, requireStaff, requireOwner } from "./authz";
@@ -38,32 +39,10 @@ export async function logout() {
   if (value) await query("DELETE FROM sessions WHERE token_hash=$1", [sha256(value)]);
   store.delete("onelink_session");
 }
-const localOriginHosts = new Set(["localhost", "127.0.0.1", "::1"]);
 export function checkOrigin(request: Request) {
-  const origin = request.headers.get("origin") || "";
-  const configuredOrigin = appUrl();
-  if (origin === configuredOrigin) return;
-
-  if (!production && origin) {
-    try {
-      const requestOrigin = new URL(origin);
-      const expectedOrigin = new URL(configuredOrigin);
-      const host = (value: string) => value.toLowerCase().replace(/^\[|\]$/g, "");
-      const isCanonicalOrigin = (value: string, parsed: URL) => parsed.origin === value;
-      const aliasesAreLocal = localOriginHosts.has(host(requestOrigin.hostname))
-        && localOriginHosts.has(host(expectedOrigin.hostname));
-      const sameProtocolAndPort = requestOrigin.protocol === expectedOrigin.protocol
-        && requestOrigin.port === expectedOrigin.port;
-      if (isCanonicalOrigin(origin, requestOrigin)
-        && isCanonicalOrigin(configuredOrigin, expectedOrigin)
-        && aliasesAreLocal
-        && sameProtocolAndPort) return;
-    } catch {
-      // Invalid Origin headers fall through to the same rejection as mismatched origins.
-    }
+  if (!isAllowedRequestOrigin(request, appUrl(), production)) {
+    throw new BusinessError("请求来源校验失败，请刷新页面", 403);
   }
-
-  throw new BusinessError("请求来源校验失败，请刷新页面", 403);
 }
 export function checkCsrf(request: Request, csrf: string, submittedToken = request.headers.get("x-csrf-token") || "") {
   checkOrigin(request);

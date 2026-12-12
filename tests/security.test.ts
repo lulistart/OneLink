@@ -1,11 +1,49 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BusinessError } from "../src/lib/authz";
+import { isAllowedRequestOrigin } from "../src/lib/origin";
 
 process.env.LINK_ENCRYPTION_KEY = process.env.LINK_ENCRYPTION_KEY || "0".repeat(64);
 process.env.LINK_FINGERPRINT_KEY = process.env.LINK_FINGERPRINT_KEY || "1".repeat(64);
 process.env.LDC_PID = process.env.LDC_PID || "test-pid";
 process.env.LDC_KEY = process.env.LDC_KEY || "test-key";
+
+test("来源校验：匹配代理后的公网 Host 和协议", () => {
+  const request = new Request("http://127.0.0.1:3108/api/action", {
+    method: "POST",
+    headers: { origin: "https://1key.kz.ci", host: "1key.kz.ci", "x-forwarded-proto": "https" }
+  });
+  assert.equal(isAllowedRequestOrigin(request, "https://1key.kz.ci", true), true);
+});
+
+test("来源校验：兼容默认 HTTPS 端口和 www 别名", () => {
+  const request = new Request("http://127.0.0.1:3108/api/action", {
+    method: "POST",
+    headers: { origin: "https://www.1key.kz.ci:443", host: "www.1key.kz.ci", "x-forwarded-proto": "https" }
+  });
+  assert.equal(isAllowedRequestOrigin(request, "https://1key.kz.ci", true), true);
+});
+
+test("来源校验：拒绝跨站来源、缺少来源和无效来源", () => {
+  const headers = { host: "1key.kz.ci", "x-forwarded-proto": "https" };
+  assert.equal(isAllowedRequestOrigin(new Request("http://127.0.0.1:3108/api/action", {
+    method: "POST", headers: { ...headers, origin: "https://evil.example" }
+  }), "https://1key.kz.ci", true), false);
+  assert.equal(isAllowedRequestOrigin(new Request("http://127.0.0.1:3108/api/action", {
+    method: "POST", headers
+  }), "https://1key.kz.ci", true), false);
+  assert.equal(isAllowedRequestOrigin(new Request("http://127.0.0.1:3108/api/action", {
+    method: "POST", headers: { ...headers, origin: "null" }
+  }), "https://1key.kz.ci", true), false);
+});
+
+test("来源校验：开发环境允许本机 localhost 与 127.0.0.1 别名", () => {
+  const request = new Request("http://localhost:3108/api/action", {
+    method: "POST",
+    headers: { origin: "http://127.0.0.1:3108", host: "localhost:3108" }
+  });
+  assert.equal(isAllowedRequestOrigin(request, "http://localhost:3108", false), true);
+});
 
 test("链接校验：拒绝非 HTTPS、IP、内网、账号密码与超长链接", async () => {
   const { validateLink } = await import("../src/lib/security");
@@ -101,4 +139,31 @@ test("LDC 收银台：回调 URL 为本站 HTTP(S) 地址且不超过 100 字符
     if (previous === undefined) delete process.env.APP_URL;
     else process.env.APP_URL = previous;
   }
+});
+
+test("LDC 易支付兼容协议：收银台字段与 MD5 签名符合官方格式", async () => {
+  const previous = process.env.APP_URL;
+  process.env.APP_URL = "https://onelink.example";
+  try {
+    const { checkoutFields, verifySignature } = await import("../src/lib/gateway");
+    const result = checkoutFields("OL202612120001", 100, { pid: "p1", key: "secret" });
+    assert.equal(result.action, "https://credit.linux.do/epay/pay/submit.php");
+    assert.deepEqual(Object.keys(result.fields).sort(), [
+      "money", "name", "notify_url", "out_trade_no", "pid", "return_url", "sign", "sign_type", "type"
+    ].sort());
+    assert.equal(result.fields.pid, "p1");
+    assert.equal(result.fields.type, "epay");
+    assert.equal(result.fields.name, "OneLink 加急处理");
+    assert.equal(result.fields.money, "1.00");
+    assert.equal(result.fields.sign_type, "MD5");
+    assert.equal(verifySignature(result.fields, "secret"), true);
+  } finally {
+    if (previous === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = previous;
+  }
+});
+
+test("LDC checkout action：使用当前站点的相对路径", async () => {
+  const { checkout } = await import("../src/lib/gateway");
+  assert.equal(checkout("4d0ec655-ee3f-42b8-95ca-05ae7cd52123"), "/api/orders/4d0ec655-ee3f-42b8-95ca-05ae7cd52123/checkout");
 });

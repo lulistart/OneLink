@@ -71,7 +71,7 @@ export function checkoutFields(orderNo: string, value: number, config: Merchant)
   return { action: `${base}/pay/submit.php`, fields: params };
 }
 export function checkout(orderId: string) {
-  return `${appUrl()}/api/orders/${encodeURIComponent(orderId)}/checkout`;
+  return `/api/orders/${encodeURIComponent(orderId)}/checkout`;
 }
 export async function queryGateway(orderNo: string, config: Merchant): Promise<GatewayOrder> {
   const url = new URL(`${base}/api.php`);

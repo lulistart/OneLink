@@ -75,10 +75,28 @@ export function ActionForm({
     }
     try {
       const result = await runAction(action, input, csrf);
+      const checkout = typeof result?.checkout === "string" ? result.checkout : "";
+      if (checkout) {
+        const checkoutUrl = new URL(checkout, window.location.origin);
+        const orderPath = /^\/api\/orders\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/checkout$/i;
+        if (checkoutUrl.origin !== window.location.origin || checkoutUrl.search || checkoutUrl.hash || !orderPath.test(checkoutUrl.pathname)) {
+          throw new Error("支付地址无效，请刷新页面后重试");
+        }
+        const form = document.createElement("form");
+        form.method = "post";
+        form.action = checkoutUrl.pathname;
+        form.hidden = true;
+        const token = document.createElement("input");
+        token.type = "hidden";
+        token.name = "csrf";
+        token.value = csrf;
+        form.append(token);
+        document.body.append(form);
+        form.requestSubmit();
+        return;
+      }
       setState("done");
       setMessage(result?.message ? String(result.message) : successText || "操作已完成");
-      const checkout = typeof result?.checkout === "string" ? result.checkout : "";
-      if (checkout) { window.location.href = checkout; return; }
       if (action === "submit" && result?.id) { router.replace(`/mine/${result.id}`); router.refresh(); return; }
       if (action === "reply") setValues(initial(fields));
       if (redirect) { router.push(redirect); router.refresh(); return; }
