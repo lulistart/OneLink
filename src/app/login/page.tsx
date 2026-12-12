@@ -14,6 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (user) redirect(loginDestination(user, returnTo));
   const oauth = oauthConfigured();
   const demo = demoMode();
+  if (oauth && !demo && !params.error) redirect(`/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`);
   return (
     <div className="login-wrap stack">
       <Card title="使用 Linux DO 登录">

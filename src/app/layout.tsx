@@ -4,6 +4,7 @@ import { Link2 } from "lucide-react";
 import "./globals.css";
 import { session } from "@/lib/auth";
 import { counters, readSettings } from "@/lib/data";
+import { demoMode } from "@/lib/env";
 import { Nav, SignOutButton, type NavItem } from "@/components/Nav";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -59,7 +60,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <SignOutButton />
                   </>
                 ) : (
-                  <Link className="button button-primary button-sm" href="/login">Linux DO 登录</Link>
+                  <a className="button button-primary button-sm" href={demoMode() ? "/login" : "/api/auth/login"}>Linux DO 登录</a>
                 )}
               </div>
             </div>

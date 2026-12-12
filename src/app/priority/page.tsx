@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Zap } from "lucide-react";
+import { ArrowLeft, Zap } from "lucide-react";
 import { session } from "@/lib/auth";
 import { priorityBacklog, readSettings } from "@/lib/data";
 import { paymentConfigured } from "@/lib/env";
@@ -17,11 +17,14 @@ export default async function PriorityPage() {
   const open = settings.priority_open && paymentConfigured() && settings.price_cents > 0 && settings.domains.length > 0;
   const price = money(settings.price_cents);
   return (
-    <div className="narrow stack">
+    <div className="stack">
       <header className="page-head">
         <div><h1 className="row"><Zap size={25} />LDC 加急</h1>
           {open && <p>当前有 {backlog.queued} 条链接排队</p>}</div>
-        <Link href="/orders" className="button button-ghost">我的订单</Link>
+        <div className="page-actions">
+          <Link href="/" className="button button-ghost"><ArrowLeft size={16} />返回任务广场</Link>
+          <Link href="/orders" className="button button-ghost">我的订单</Link>
+        </div>
       </header>
       {user.banned ? <Notice tone="warn">当前账号已暂停新的提交。</Notice> : open ? (
         <section className="submit-panel">
