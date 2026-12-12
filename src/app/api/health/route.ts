@@ -7,12 +7,21 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const started = Date.now();
   try {
-    const [row] = await query("SELECT now() AS at,(SELECT count(*)::int FROM jobs WHERE done_at IS NULL) AS jobs");
+    const [row] = await query(`SELECT now() AS at,
+      (SELECT count(*)::int FROM jobs WHERE done_at IS NULL) AS jobs,
+      (SELECT last_seen_at FROM worker_heartbeats WHERE worker_name='primary') AS worker_last_seen_at,
+      (SELECT extract(epoch FROM (now()-last_seen_at))::int FROM worker_heartbeats WHERE worker_name='primary') AS worker_age_seconds`);
+    const workerAgeSeconds = row.worker_age_seconds === null ? null : Number(row.worker_age_seconds);
     return jsonResponse({
       ok: true,
       database: "up",
       latencyMs: Date.now() - started,
       pendingJobs: row.jobs,
+      worker: {
+        status: workerAgeSeconds !== null && workerAgeSeconds <= 30 ? "up" : "stale",
+        lastSeenAt: row.worker_last_seen_at,
+        ageSeconds: workerAgeSeconds
+      },
       oauth: oauthConfigured(),
       payment: paymentConfigured(),
       demo: demoMode(),

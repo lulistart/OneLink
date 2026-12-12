@@ -40,6 +40,18 @@ test("链接校验：按任务白名单放行 Gemini 主域名", async () => {
   assert.equal(validateLink("https://gemini.google.com", ["gemini.google.com"]).host, "gemini.google.com");
 });
 
+test("域名设置：接受粘贴的 HTTPS 根链接并保存标准域名", async () => {
+  const { normalizeDomainEntry, validateLink } = await import("../src/lib/security");
+  const domain = normalizeDomainEntry("https://one.google.com/");
+  assert.equal(domain, "one.google.com");
+  assert.equal(validateLink("https://one.google.com/share/abc", [domain]).host, "one.google.com");
+  assert.equal(normalizeDomainEntry("*.Example.com"), "*.example.com");
+  assert.equal(normalizeDomainEntry("https://*.example.com/"), "*.example.com");
+  assert.throws(() => normalizeDomainEntry("http://example.com/"), /仅支持 HTTPS/);
+  assert.throws(() => normalizeDomainEntry("https://example.com/path"), /不要包含/);
+  assert.throws(() => normalizeDomainEntry("https://192.168.1.10/"), /不支持本机/);
+});
+
 test("金额解析：最多两位小数，拒绝负数与零", async () => {
   const { cents, amount } = await import("../src/lib/security");
   assert.equal(cents("5"), 500);

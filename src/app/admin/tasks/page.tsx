@@ -24,7 +24,7 @@ function taskFields(defaultDomains: string[], task?: Task): Field[] {
     { name: "startsAt", as: "hidden", defaultValue: task ? new Date(task.starts_at).toISOString() : new Date().toISOString() },
     { name: "endsAt", label: "截止时间（北京时间）", as: "datetime-local", required: true, defaultValue: end },
     { name: "domains", label: "接收哪些域名的链接", as: "textarea", rows: 2, coerce: "list", span: "full", required: true,
-      defaultValue: (task?.domains ?? defaultDomains).join("\n"), help: "每行一个，例如 example.com；可用 *.example.com 接收子域名" },
+      defaultValue: (task?.domains ?? defaultDomains).join("\n"), help: "每行一个，例如 example.com；可用 *.example.com 接收子域名，也可粘贴 https://example.com/" },
     { name: "description", label: "任务说明", as: "textarea", rows: 3, span: "full", defaultValue: task?.description || "" },
     { name: "publish", label: "发布设置", as: "checkbox", defaultValue: !task, placeholder: "立即发布；取消勾选则保存为草稿" }
   ];

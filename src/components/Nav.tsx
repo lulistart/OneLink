@@ -8,6 +8,7 @@ export type NavItem = { href: string; label: string; badge?: number };
 export function Nav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   const active = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+  if (!items.length) return null;
   return (
     <nav className="nav">
       {items.map(item => (

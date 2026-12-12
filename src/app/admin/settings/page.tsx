@@ -33,11 +33,11 @@ export default async function AdminSettingsPage() {
                 { name: "siteName", label: "站点名称", required: true, defaultValue: settings.site_name, span: "full" },
                 { name: "announcement", label: "首页公告", as: "textarea", rows: 3, span: "full", defaultValue: settings.announcement },
                 { name: "domains", label: "允许的业务链接域名", as: "textarea", rows: 3, span: "full", coerce: "list", required: true,
-                  defaultValue: settings.domains.join("\n"), help: "每行一个，支持 *.example.com；新任务默认使用此列表，不回溯改变已发布任务" },
+                  defaultValue: settings.domains.join("\n"), help: "每行一个域名，支持 *.example.com；也可粘贴 https://one.google.com/（自动提取域名）；新任务默认使用此列表" },
                 { name: "price", label: "加急价格（LDC）", defaultValue: (settings.price_cents / 100).toFixed(2), help: "填 0 表示未定价" },
                 { name: "priorityOpen", as: "checkbox", defaultValue: settings.priority_open, placeholder: "开放 LDC 加急入口" },
                 { name: "guestPreview", as: "checkbox", defaultValue: settings.guest_preview, span: "full",
-                  placeholder: "允许未登录用户浏览任务列表、规则与脱敏抽签结果（默认开启；关闭后访客需登录）" }
+                  placeholder: "允许游客查看任务列表与任务详情", help: "游客只能浏览；提交链接和支付仍需登录" }
               ]} />
           ) : (
             <KeyValue rows={[

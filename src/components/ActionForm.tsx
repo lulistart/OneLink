@@ -116,7 +116,7 @@ export function ActionForm({
               </select>
             ) : field.as === "checkbox" ? (
               <span className="checkbox">
-                <input type="checkbox" name={field.name} checked={Boolean(values[field.name])}
+                <input type="checkbox" name={field.name} required={field.required} checked={Boolean(values[field.name])}
                   onChange={event => change(field.name, event.target.checked)} />
                 <span>{field.placeholder || field.label}</span>
               </span>

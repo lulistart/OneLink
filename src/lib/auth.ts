@@ -7,6 +7,18 @@ import type { User } from "./types";
 
 export { BusinessError, requireUser, requireStaff, requireOwner } from "./authz";
 
+function safeLocalReturnTo(returnTo: string) {
+  return returnTo.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("\\") ? returnTo : "/";
+}
+
+export function loginDestination(user: Pick<User, "role" | "banned">, returnTo: string) {
+  const safeReturnTo = safeLocalReturnTo(returnTo);
+  if (user.banned) return "/";
+  const isAdminPath = safeReturnTo === "/admin" || safeReturnTo.startsWith("/admin/")
+    || safeReturnTo.startsWith("/admin?") || safeReturnTo.startsWith("/admin#");
+  return user.role !== "USER" && !isAdminPath ? "/admin" : safeReturnTo;
+}
+
 export async function session() {
   const cookie = (await cookies()).get("onelink_session")?.value;
   if (!cookie) return { user: null, csrf: "" } as { user: User | null; csrf: string };
@@ -73,7 +85,7 @@ export async function demoSignIn(person: string) {
 export async function beginOAuth(returnTo: string) {
   if (!process.env.LINUXDO_CLIENT_ID || !process.env.LINUXDO_CLIENT_SECRET) throw new BusinessError("站长尚未配置 Linux DO 登录", 503);
   const state = token(); const browser = token();
-  const safeReturn = returnTo.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("\\") ? returnTo : "/";
+  const safeReturn = safeLocalReturnTo(returnTo);
   await query("INSERT INTO oauth_states VALUES($1,$2,$3,now()+interval '10 minutes')", [sha256(state), sha256(browser), safeReturn]);
   (await cookies()).set("onelink_oauth", browser, { httpOnly: true, secure: production, sameSite: "lax", path: "/", maxAge: 600 });
   const url = new URL("https://connect.linux.do/oauth2/authorize");
@@ -121,14 +133,14 @@ export async function finishOAuth(code: string, state: string) {
   if (!profile.id || typeof profile.username !== "string" || profile.active === false) throw new BusinessError("账号资料不完整或账号尚未激活");
   const owners = (process.env.ADMIN_LINUXDO_IDS || "").split(",").map(v => v.trim());
   const owner = owners.includes(String(profile.id));
-  const userId = await transaction(async db => {
+  const savedUser = await transaction(async db => {
     const [user] = await query(`INSERT INTO users(linuxdo_id,username,name,avatar,trust_level,role) VALUES($1,$2,$3,$4,$5,$6)
       ON CONFLICT(linuxdo_id) DO UPDATE SET username=excluded.username,name=excluded.name,avatar=excluded.avatar,
-      trust_level=excluded.trust_level,role=CASE WHEN $6='OWNER' THEN 'OWNER' ELSE users.role END RETURNING id,banned`,
+      trust_level=excluded.trust_level,role=CASE WHEN $6='OWNER' THEN 'OWNER' ELSE users.role END RETURNING id,banned,role`,
     [String(profile.id), String(profile.username).slice(0, 100), String(profile.name || profile.username).slice(0, 100),
       avatarOf(profile), Math.max(0, Math.min(4, Number(profile.trust_level) || 0)), owner ? "OWNER" : "USER"], db);
-    return user.id;
+    return { id: user.id as string, banned: Boolean(user.banned), role: user.role as User["role"] };
   });
-  await createSession(userId);
-  return saved.return_to as string;
+  await createSession(savedUser.id);
+  return loginDestination(savedUser, saved.return_to as string);
 }

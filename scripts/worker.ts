@@ -5,6 +5,7 @@ import { audit, notify, staffNotify } from "../src/lib/events";
 import { freezeTask } from "../src/lib/service";
 
 const INTERVAL_MS = Number(process.env.WORKER_INTERVAL_MS || 5000);
+const HEARTBEAT_INTERVAL_MS = Number(process.env.WORKER_HEARTBEAT_INTERVAL_MS || 10000);
 const LEASE = "2 minutes";
 
 type Job = { id: string; kind: string; reference_id: string | null; unique_key: string; attempts: number };
@@ -110,6 +111,19 @@ async function retentionCleanup() {
 }
 
 let running = true;
+let heartbeatTimer: NodeJS.Timeout | undefined;
+
+async function heartbeat() {
+  try {
+    await query(`INSERT INTO worker_heartbeats(worker_name,last_seen_at)
+      VALUES('primary',now())
+      ON CONFLICT(worker_name) DO UPDATE SET last_seen_at=EXCLUDED.last_seen_at`);
+  } catch (error) {
+    console.error("[worker] heartbeat failed:", error instanceof Error ? error.message : error);
+  }
+  if (running) heartbeatTimer = setTimeout(() => void heartbeat(), HEARTBEAT_INTERVAL_MS);
+}
+
 async function tick() {
   const jobs = await processJobs();
   const paymentReviews = await reviewStaleRequests();
@@ -124,6 +138,7 @@ async function tick() {
 
 async function main() {
   console.log(`[worker] started, interval ${INTERVAL_MS}ms`);
+  void heartbeat();
   const shutdown = () => { running = false; };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
@@ -132,6 +147,7 @@ async function main() {
     catch (error) { console.error("[worker] tick failed:", error instanceof Error ? error.message : error); }
     await new Promise(resolve => setTimeout(resolve, INTERVAL_MS));
   }
+  if (heartbeatTimer) clearTimeout(heartbeatTimer);
   await pool.end();
   console.log("[worker] stopped");
 }

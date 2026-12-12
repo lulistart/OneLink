@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { session } from "@/lib/auth";
+import { loginDestination, session } from "@/lib/auth";
 import { demoMode, oauthConfigured } from "@/lib/env";
 import { Card, Notice } from "@/components/ui";
 import { DemoSignIn } from "@/components/DemoSignIn";
@@ -11,7 +11,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { user } = await session();
   const params = await searchParams;
   const returnTo = params.returnTo && params.returnTo.startsWith("/") && !params.returnTo.startsWith("//") ? params.returnTo : "/";
-  if (user) redirect(returnTo);
+  if (user) redirect(loginDestination(user, returnTo));
   const oauth = oauthConfigured();
   const demo = demoMode();
   return (

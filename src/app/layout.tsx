@@ -26,30 +26,25 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const { user } = await session();
   const settings = await readSettings().catch(() => null);
   const stats = await counters(user).catch(() => ({} as Record<string, number>));
-  const items: NavItem[] = [
-    { href: "/", label: "链接征集" },
-    { href: "/priority", label: "LDC 加急" },
-    ...(user ? [
+  const staff = user && user.role !== "USER";
+  const items: NavItem[] = !user || staff ? [] : [
       { href: "/mine", label: "我的提交" },
       { href: "/orders", label: "我的订单" },
       { href: "/notifications", label: "通知", badge: stats.unread || 0 }
-    ] : [])
   ];
-  const staff = user && user.role !== "USER";
   return (
     <html lang="zh-CN" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body suppressHydrationWarning>
         <div className="shell">
           <header className="topbar">
             <div className="topbar-inner">
-              <Link href="/" className="brand">
+              <Link href={staff ? "/admin" : "/"} className="brand">
                 <span className="logo"><Link2 size={19} strokeWidth={2.5} /></span>
                 {settings?.site_name || "OneLink"}
               </Link>
               <Nav items={items} />
               <div className="topbar-right">
                 <ThemeToggle />
-                {staff ? <Link className="button button-ghost button-sm admin-entry" href="/admin">管理后台</Link> : null}
                 {user ? (
                   <>
                     <Link href="/profile" className="user-chip">

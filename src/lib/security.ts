@@ -22,6 +22,36 @@ export function decrypt(text: string) {
   cipher.setAuthTag(tag);
   return Buffer.concat([cipher.update(body), cipher.final()]).toString("utf8");
 }
+export function normalizeDomainEntry(raw: string) {
+  const value = raw.trim();
+  let hostname = value;
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) {
+    let url: URL;
+    try { url = new URL(value); }
+    catch { throw new BusinessError("请输入有效域名，例如 one.google.com 或 https://one.google.com/"); }
+    if (url.protocol !== "https:") throw new BusinessError("允许域名仅支持 HTTPS 地址");
+    if (url.username || url.password || url.port || url.pathname !== "/" || url.search || url.hash
+      || value.includes("?") || value.includes("#")) {
+      throw new BusinessError("请只填写域名，不要包含账号密码、端口、路径、查询参数或片段");
+    }
+    hostname = url.hostname;
+  }
+  if (/[\s\u0000-\u001f\\/?#@]/.test(hostname))
+    throw new BusinessError("请只填写域名，例如 one.google.com；子域名可写 *.example.com");
+
+  const wildcard = hostname.startsWith("*.");
+  if (hostname.includes("*") && !wildcard)
+    throw new BusinessError("通配符只能写在域名前缀，例如 *.example.com");
+  const ascii = domainToASCII((wildcard ? hostname.slice(2) : hostname).toLowerCase().replace(/\.$/, ""));
+  const labels = ascii.split(".");
+  const validLabels = labels.every(label => label.length > 0 && label.length <= 63
+    && /^[a-z\d](?:[a-z\d-]*[a-z\d])?$/.test(label));
+  if (!ascii || ascii.length > 253 || !ascii.includes(".") || !validLabels
+    || isIP(ascii) || ascii === "localhost" || ascii.endsWith(".localhost") || ascii.endsWith(".local")) {
+    throw new BusinessError("不支持本机、内网或 IP 地址；请输入公开域名，例如 one.google.com");
+  }
+  return `${wildcard ? "*." : ""}${ascii}`;
+}
 export function validateLink(raw: string, domains: string[]) {
   if (raw.length > 8192) throw new BusinessError("链接最多支持 8192 个字符");
   if (raw !== raw.trim() || /[\u0000-\u0020\\]/.test(raw)) throw new BusinessError("链接中包含空格或无效字符");

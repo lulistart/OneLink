@@ -4,7 +4,7 @@ import type { User } from "../src/lib/types";
 
 /**
  * 集成测试：直接跑真实 PostgreSQL（onelink_test），验证事务约束与并发行为。
- * 前置：数据库 onelink_test 已按文件名顺序应用 db/ 下全部 SQL 迁移（001–005；README 中有初始化命令）。
+ * 前置：数据库 onelink_test 已按文件名顺序应用 db/ 下全部 SQL 迁移（001–007；README 中有初始化命令）。
  */
 
 const TEST_URL = process.env.TEST_DATABASE_URL || "postgresql://onelink:onelink_local_dev@127.0.0.1:5432/onelink_test";

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { query, transaction, type DB } from "./db";
 import { requireUser, requireCanSubmit, requireStaff, requireOwner, BusinessError } from "./authz";
 import { canEditLink } from "./workflow";
-import { encrypt, decrypt, sha256, token, validateLink, drawWinners, cents } from "./security";
+import { encrypt, decrypt, sha256, token, validateLink, normalizeDomainEntry, drawWinners, cents } from "./security";
 import { paymentConfigured } from "./env";
 import { checkout, merchant, queryGateway } from "./gateway";
 import { audit, notify, staffNotify, event } from "./events";
@@ -355,22 +355,23 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
       domains: z.array(z.string().trim().min(3).max(200)).min(1), startsAt: z.iso.datetime({ offset: true }), endsAt: z.iso.datetime({ offset: true }),
       publish: z.boolean().default(false)
     }).parse(input);
+    const domains = [...new Set(data.domains.map(normalizeDomainEntry))];
     if (new Date(data.endsAt) <= new Date(data.startsAt) || datePassed(data.endsAt)) fail("截止时间需晚于开始时间和当前时间");
     if (data.kind === "LOTTERY" && (data.winners < 1 || data.winners > data.capacity)) fail("中奖人数应在 1 到征集人数之间");
-    for (const domain of data.domains) validateLink(`https://${domain.replace(/^\*\./, "test.")}/`, [domain]);
+    for (const domain of domains) validateLink(`https://${domain.replace(/^\*\./, "test.")}/`, [domain]);
     if (data.id) {
       const [existing] = await query("SELECT * FROM tasks WHERE id=$1 FOR UPDATE", [data.id], db);
       if (!existing || existing.accepted > 0 || existing.state !== "DRAFT") fail("仅未接收提交的草稿可编辑");
       await query(`UPDATE tasks SET title=$2,description=$3,kind=$4,capacity=$5,winners_count=$6,min_trust=$7,domains=$8,
         starts_at=$9,ends_at=$10,state=$11 WHERE id=$1`, [data.id, data.title, data.description, data.kind, data.capacity,
-        data.kind === "LOTTERY" ? data.winners : 0, data.minTrust, data.domains, data.startsAt, data.endsAt, data.publish ? "OPEN" : "DRAFT"], db);
+        data.kind === "LOTTERY" ? data.winners : 0, data.minTrust, domains, data.startsAt, data.endsAt, data.publish ? "OPEN" : "DRAFT"], db);
       return { id: data.id, message: "任务已更新" };
     }
     const seed = token();
     const [task] = await query(`INSERT INTO tasks(title,description,kind,state,capacity,winners_count,min_trust,domains,starts_at,ends_at,seed_cipher,seed_commit)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
     [data.title, data.description, data.kind, data.publish ? "OPEN" : "DRAFT", data.capacity, data.kind === "LOTTERY" ? data.winners : 0,
-      data.minTrust, data.domains, data.startsAt, data.endsAt, encrypt(seed), sha256(seed)], db);
+      data.minTrust, domains, data.startsAt, data.endsAt, encrypt(seed), sha256(seed)], db);
     return { id: task.id, message: data.publish ? "任务已发布" : "草稿已保存" };
   }
   if (action === "taskState" || action === "draw") {
@@ -434,13 +435,14 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
     const data = z.object({ siteName: z.string().trim().min(1).max(40), announcement: text, priorityOpen: z.boolean(),
       price: z.string(), domains: z.array(z.string().trim().min(3).max(200)).min(1),
       guestPreview: z.boolean().optional() }).parse(input);
+    const domains = [...new Set(data.domains.map(normalizeDomainEntry))];
     const price = data.price === "0" || data.price === "0.00" ? 0 : cents(data.price);
-    for (const domain of data.domains) validateLink(`https://${domain.replace(/^\*\./, "test.")}/`, [domain]);
+    for (const domain of domains) validateLink(`https://${domain.replace(/^\*\./, "test.")}/`, [domain]);
     if (data.priorityOpen && (!paymentConfigured() || price <= 0)) fail("请先配置 LDC 商户和有效价格，再开放加急");
     // 未提交 guestPreview 时保持原值，避免旧客户端/脚本误把开关关掉。
     await query(`UPDATE settings SET site_name=$1,announcement=$2,priority_open=$3,price_cents=$4,domains=$5,
       guest_preview=coalesce($6,guest_preview) WHERE id=1`,
-      [data.siteName, data.announcement, data.priorityOpen, price, data.domains, data.guestPreview ?? null], db);
+      [data.siteName, data.announcement, data.priorityOpen, price, domains, data.guestPreview ?? null], db);
     return { message: "站点设置已保存" };
   }
   if (action === "role") {

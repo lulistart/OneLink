@@ -30,5 +30,6 @@ export async function demoSignIn(person: "owner" | "member") {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data?.error || "演示登录失败");
-  location.reload();
+  if (person === "owner") location.href = "/admin";
+  else location.reload();
 }

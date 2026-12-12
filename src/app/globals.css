@@ -60,7 +60,7 @@
   --sidebar-width: 236px;
   --content-padding: 24px;
   --shell-max-width: 1320px;
-  --collection-max-width: 1040px;
+  --collection-max-width: var(--shell-max-width);
   --shell-gutter: 40px;
 }
 
@@ -134,7 +134,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consol
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 32%, transparent); outline-offset: 2px; }
 
 .shell { display: flex; min-height: 100vh; flex-direction: column; }
-.topbar { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg-surface) 91%, transparent); backdrop-filter: blur(16px); }
+.topbar { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--border); background: var(--bg-app); backdrop-filter: blur(16px); }
 .topbar, .main, .footer { width: min(calc(100% - var(--shell-gutter)), var(--shell-max-width)); margin-inline: auto; }
 .shell:has(.collection-page) > .topbar,
 .shell:has(.collection-page) > .footer { width: min(calc(100% - var(--shell-gutter)), var(--collection-max-width)); }
@@ -154,7 +154,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consol
 .avatar-fallback { display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 650; }
 .role-tag, .muted { color: var(--text-tertiary); }
 .main { flex: 1; padding: 28px 0 52px; }
-.footer { border-top: 1px solid var(--border); background: var(--bg-surface); }
+.footer { border-top: 1px solid var(--border); background: var(--bg-app); }
 .footer-inner { padding: 16px 0; color: var(--text-tertiary); font-size: 11px; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .page-head > div:first-child { min-width: 0; }
@@ -223,14 +223,15 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consol
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
 .field { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
 .field-full { grid-column: 1 / -1; }
-.checkbox { display: flex; align-items: flex-start; gap: 8px; }
-.checkbox input { margin: 3px 0 0; }
+.checkbox { display: flex; min-width: 0; align-items: flex-start; gap: 8px; line-height: 1.5; }
+.checkbox > input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 16px; margin: 2px 0 0; padding: 0; }
+.checkbox > span { min-width: 0; overflow-wrap: anywhere; }
 input[type="text"], input[type="password"], input[type="number"], input[type="datetime-local"], input[type="url"], input[type="search"], select, textarea {
   min-height: 38px; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
   background: var(--bg-surface); color: var(--text-primary); font-size: 13px;
 }
 textarea { min-height: 82px; resize: vertical; }
-.field input, .field select, .field textarea { width: 100%; }
+.field input:not([type="checkbox"]), .field select, .field textarea { width: 100%; }
 input::placeholder, textarea::placeholder { color: var(--text-tertiary); opacity: .85; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 13%, transparent); }
 input[type="checkbox"] { accent-color: var(--primary); }
