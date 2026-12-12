@@ -108,11 +108,8 @@ LDC 对 `notify_url` 与 `return_url` 的要求是合法 URL、各自最多 100 
 ## 4. 首次部署
 
 ```bash
-# 私有仓库先将 VPS 公钥添加为仓库的只读 Deploy key
-ssh-keygen -t ed25519 -C onelink-vps
-cat ~/.ssh/id_ed25519.pub
-ssh -T git@github.com
-git clone git@github.com:lulistart/OneLink.git /srv/onelink
+# 仓库为公开仓库，直接通过 HTTPS 克隆
+git clone https://github.com/lulistart/OneLink.git /srv/onelink
 cd /srv/onelink
 npm ci
 npm run db:migrate          # 执行 db/*.sql
