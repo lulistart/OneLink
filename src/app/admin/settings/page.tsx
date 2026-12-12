@@ -37,7 +37,7 @@ export default async function AdminSettingsPage() {
                 { name: "price", label: "加急价格（LDC）", defaultValue: (settings.price_cents / 100).toFixed(2), help: "填 0 表示未定价" },
                 { name: "priorityOpen", as: "checkbox", defaultValue: settings.priority_open, placeholder: "开放 LDC 加急入口" },
                 { name: "guestPreview", as: "checkbox", defaultValue: settings.guest_preview, span: "full",
-                  placeholder: "允许未登录用户浏览任务列表、规则与脱敏抽签结果（关闭时未登录一律先登录）" }
+                  placeholder: "允许未登录用户浏览任务列表、规则与脱敏抽签结果（默认开启；关闭后访客需登录）" }
               ]} />
           ) : (
             <KeyValue rows={[
