@@ -32,7 +32,7 @@ server {
 }
 ```
 
-注意：站内写操作会核对浏览器 `Origin`、反向代理传入的 `Host` 与 `X-Forwarded-Proto`。反向代理必须传递外部 Host 并设置实际协议；不要改写 `Origin`。生产访问请使用 `APP_URL` 对应域名或其 `www` 别名。
+注意：站内写操作会将浏览器的 `Origin`（缺失时使用 `Referer`）与 `APP_URL` 的公网源地址核对。生产环境的 `APP_URL` 必须与浏览器使用的 HTTPS 域名一致；反向代理应保留外部 Host 并传递真实协议头，不要改写 `Origin`。生产访问请使用 `APP_URL` 对应域名或其 `www` 别名。
 
 ## 3. 环境变量
 
@@ -79,7 +79,7 @@ BACKUP_DIR=/var/backups/onelink
 1. `DEMO_MODE=false`，`NODE_ENV=production`（演示登录自动失效）。
 2. 三把应用密钥均由 `crypto.randomBytes(32)` 生成，互相独立，不进入代码仓库；数据库密码也使用单独的强随机值。
 3. 数据库账号只对 `onelink` 库有权限，不从公网暴露 5432。
-4. `APP_URL` 应设置为规范公网地址；反向代理应保留访问域名并传入正确协议头，否则 CSRF/同源校验会拒绝写操作。
+4. `APP_URL` 应设置为规范公网地址，并与用户浏览器的 HTTPS 来源一致；同源校验按 `APP_URL` 校验浏览器来源，不依赖反向代理重建的协议。
 
 ### Linux DO Credit API 配置
 

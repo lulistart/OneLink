@@ -8,10 +8,10 @@ process.env.LINK_FINGERPRINT_KEY = process.env.LINK_FINGERPRINT_KEY || "1".repea
 process.env.LDC_PID = process.env.LDC_PID || "test-pid";
 process.env.LDC_KEY = process.env.LDC_KEY || "test-key";
 
-test("来源校验：匹配代理后的公网 Host 和协议", () => {
+test("来源校验：以 APP_URL 为准，不受代理内部协议头影响", () => {
   const request = new Request("http://127.0.0.1:3108/api/action", {
     method: "POST",
-    headers: { origin: "https://1key.kz.ci", host: "1key.kz.ci", "x-forwarded-proto": "https" }
+    headers: { origin: "https://1key.kz.ci", host: "1key.kz.ci", "x-forwarded-proto": "http" }
   });
   assert.equal(isAllowedRequestOrigin(request, "https://1key.kz.ci", true), true);
 });
@@ -30,11 +30,17 @@ test("来源校验：拒绝跨站来源、缺少来源和无效来源", () => {
     method: "POST", headers: { ...headers, origin: "https://evil.example" }
   }), "https://1key.kz.ci", true), false);
   assert.equal(isAllowedRequestOrigin(new Request("http://127.0.0.1:3108/api/action", {
+    method: "POST", headers: { ...headers, origin: "http://1key.kz.ci" }
+  }), "https://1key.kz.ci", true), false);
+  assert.equal(isAllowedRequestOrigin(new Request("http://127.0.0.1:3108/api/action", {
     method: "POST", headers
   }), "https://1key.kz.ci", true), false);
   assert.equal(isAllowedRequestOrigin(new Request("http://127.0.0.1:3108/api/action", {
     method: "POST", headers: { ...headers, origin: "null" }
   }), "https://1key.kz.ci", true), false);
+  assert.equal(isAllowedRequestOrigin(new Request("http://127.0.0.1:3108/api/action", {
+    method: "POST", headers: { ...headers, referer: "https://1key.kz.ci/orders" }
+  }), "https://1key.kz.ci", true), true);
 });
 
 test("来源校验：开发环境允许本机 localhost 与 127.0.0.1 别名", () => {
