@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.env
+.env.*
+!.env.example
+!.env.production.example
+.local/
+.codex/
+test-results/
+playwright-report/
+coverage/
+tsconfig.tsbuildinfo
+backups/
+*.log

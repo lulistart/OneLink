@@ -1,0 +1,38 @@
+{
+  "name": "onelink-community",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/next.mjs dev --hostname 127.0.0.1 --port 3108",
+    "build": "node scripts/next.mjs build",
+    "start": "node scripts/next.mjs start --hostname 0.0.0.0 --port 3108",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed": "tsx scripts/seed.ts",
+    "worker": "tsx scripts/worker.ts",
+    "test": "tsx --test tests/security.test.ts tests/service.test.ts",
+    "test:browser": "playwright test",
+    "backup": "tsx scripts/backup.ts",
+    "local:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local-setup.ps1"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "dotenv": "^17.2.3",
+    "lucide-react": "^0.468.0",
+    "next": "16.5.1",
+    "pg": "^8.16.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "undici": "^7.30.5",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.15.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}
