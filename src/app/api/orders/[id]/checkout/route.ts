@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { BusinessError, checkCsrf, requireUser, session } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { appUrl } from "@/lib/env";
 import { checkoutFields, merchant } from "@/lib/gateway";
 import { errorResponse, noStore } from "@/lib/http";
 
@@ -8,6 +9,17 @@ export const dynamic = "force-dynamic";
 
 const LDC_CHECKOUT_ENDPOINT = "https://credit.linux.do/epay/pay/submit.php";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CHECKOUT_VALIDATION_ERRORS = new Set([
+  "请求来源校验失败，请刷新页面",
+  "会话校验已失效，请刷新页面"
+]);
+
+function ordersRedirect() {
+  return NextResponse.redirect(new URL("/orders", appUrl()), {
+    status: 303,
+    headers: noStore
+  });
+}
 
 function escapeAttribute(value: string) {
   return value.replace(/[&<>"']/g, character => ({
@@ -94,6 +106,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const payment = checkoutFields(String(order.order_no), Number(order.amount_cents), config);
     return checkoutPage(payment.action, payment.fields);
   } catch (error) {
+    // A browser refresh can replay the old checkout POST without its original
+    // source context. No payment is created before these checks, so return the
+    // user to the order list where they can deliberately start a fresh POST.
+    if (error instanceof BusinessError && CHECKOUT_VALIDATION_ERRORS.has(error.message)) {
+      return ordersRedirect();
+    }
     return errorResponse(error);
   }
+}
+
+/** Opening or refreshing the checkout URL must never start a payment by GET. */
+export async function GET() {
+  return ordersRedirect();
 }
