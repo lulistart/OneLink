@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowRight, CalendarClock, Link2, Megaphone, Ticket, Zap } from "lucide-react";
 import { session } from "@/lib/auth";
 import { listTasks, readSettings } from "@/lib/data";
@@ -68,7 +69,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </header>
       {settings.announcement && <div className="announcement"><Megaphone size={16} /><span>{settings.announcement}</span></div>}
       {gated ? <section className="gated">
-        <Link2 size={30} /><h2>登录后查看征集任务</h2>
+        <Image className="gated-icon" src="/icon.svg" alt="" width={30} height={30} unoptimized />
+        <h2>登录后查看征集任务</h2>
         <Link className="button button-primary" href="/login">使用 Linux DO 登录 <ArrowRight size={16} /></Link>
       </section> : visible.length ? <div className="grid collections">
         {visible.map(task => <TaskCard key={task.id} task={task} user={user} />)}

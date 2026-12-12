@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Link2 } from "lucide-react";
+import Image from "next/image";
 import "./globals.css";
 import { session } from "@/lib/auth";
 import { counters, readSettings } from "@/lib/data";
@@ -40,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <header className="topbar">
             <div className="topbar-inner">
               <Link href={staff ? "/admin" : "/"} className="brand">
-                <span className="logo"><Link2 size={19} strokeWidth={2.5} /></span>
+                <span className="logo"><Image src="/icon.svg" alt="" width={28} height={28} unoptimized preload /></span>
                 {settings?.site_name || "OneLink"}
               </Link>
               <Nav items={items} />

@@ -38,7 +38,7 @@ export default async function AdminUsersPage() {
                   {owner ? (
                     <td>
                       {row.id === user?.id ? <span className="small muted">不可自改</span> : (
-                        <ActionForm action="role" csrf={csrf} payload={{ id: row.id }} submitLabel="保存" compact
+                        <ActionForm action="role" csrf={csrf} payload={{ id: row.id }} submitLabel="保存" compact className="user-role-form"
                           fields={[
                             { name: "role", as: "select", defaultValue: String(row.role), options: [
                               { value: "USER", label: "普通用户" }, { value: "OPERATOR", label: "处理员" }, { value: "OWNER", label: "站长" }

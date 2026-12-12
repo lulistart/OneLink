@@ -34,11 +34,11 @@ function initial(fields: Field[]) {
 
 export function ActionForm({
   action, fields = [], payload = {}, csrf, submitLabel = "提交", confirmText, successText, redirect,
-  description, compact = false, variant = "primary", disabled = false
+  description, compact = false, variant = "primary", disabled = false, className = ""
 }: {
   action: string; fields?: Field[]; payload?: Record<string, unknown>; csrf: string;
   submitLabel?: string; confirmText?: string; successText?: string; redirect?: string;
-  description?: string; compact?: boolean; variant?: "primary" | "danger" | "ghost"; disabled?: boolean;
+  description?: string; compact?: boolean; variant?: "primary" | "danger" | "ghost"; disabled?: boolean; className?: string;
 }) {
   const router = useRouter();
   const [values, setValues] = useState(() => initial(fields));
@@ -91,7 +91,7 @@ export function ActionForm({
   }
 
   return (
-    <form className={`action-form ${compact ? "action-form-compact" : ""}`.trim()} onSubmit={submit}>
+    <form className={`action-form ${compact ? "action-form-compact" : ""} ${className}`.trim()} onSubmit={submit}>
       {description ? <p className="form-desc">{description}</p> : null}
       <div className="form-grid">
         {fields.filter(visible).map(field => field.as === "hidden" ? (

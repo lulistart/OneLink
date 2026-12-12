@@ -142,7 +142,8 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consol
 .topbar-inner { min-height: 64px; gap: 26px; }
 .brand { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 9px; color: var(--text-primary); font-size: 14px; font-weight: 650; text-decoration: none; }
 .brand:hover { color: var(--text-primary); }
-.brand .logo { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border: 1px solid color-mix(in srgb, var(--primary) 20%, transparent); border-radius: 11px; background: var(--primary-soft); color: var(--primary); }
+.brand .logo { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; }
+.brand .logo img { display: block; width: 28px; height: 28px; object-fit: contain; }
 .nav { display: flex; min-width: 0; align-items: center; gap: 4px; }
 .nav a { display: inline-flex; min-height: 36px; flex: 0 0 auto; align-items: center; padding: 0 11px; border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 13px; text-decoration: none; white-space: nowrap; }
 .nav a:hover { background: var(--bg-hover); color: var(--text-primary); }
@@ -219,6 +220,16 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consol
 .field-help { color: var(--text-tertiary); font-size: 11px; }
 .field-label em { margin-left: 3px; color: var(--text-danger); font-style: normal; }
 .action-form { display: grid; gap: 12px; }
+.user-role-form { display: flex; width: 100%; min-width: 310px; flex-wrap: wrap; align-items: center; gap: 9px; }
+.user-role-form .form-grid { display: flex; min-width: 0; flex: 1 1 auto; align-items: center; gap: 9px; }
+.user-role-form .field { margin: 0; gap: 0; }
+.user-role-form .field-half { min-width: 132px; flex: 1 1 145px; }
+.user-role-form .field-full { flex: 0 0 auto; }
+.user-role-form .field select { min-height: 36px; }
+.user-role-form .checkbox { align-items: center; white-space: nowrap; }
+.user-role-form .checkbox > input[type="checkbox"] { margin: 0; }
+.user-role-form > .button { min-width: 72px; min-height: 36px; flex: 0 0 auto; padding-inline: 14px; }
+.user-role-form > .form-error, .user-role-form > .form-success { flex: 1 0 100%; }
 .form-desc { margin: 0; color: var(--text-secondary); font-size: 12px; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
 .field { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
@@ -292,7 +303,7 @@ tbody tr:hover { background: var(--bg-hover); }
 .priority-line strong { font-size: 12.5px; font-weight: 620; }
 .priority-line p { margin-top: 2px; color: var(--text-secondary); font-size: 11px; }
 .gated, .blank-section { display: flex; min-height: 220px; flex-direction: column; align-items: center; justify-content: center; gap: 11px; padding: 28px; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--bg-surface); text-align: center; }
-.gated > svg { color: var(--primary); }
+.gated-icon { display: block; flex: 0 0 auto; }
 .gated h2 { font-size: 16px; }
 .blank-section .empty { padding: 0; }
 .blank-section > a:not(.button) { font-size: 12px; }
