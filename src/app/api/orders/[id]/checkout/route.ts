@@ -1,23 +1,18 @@
 import { NextResponse } from "next/server";
 import { BusinessError, checkCsrf, requireUser, session } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { appUrl } from "@/lib/env";
 import { checkoutFields, merchant } from "@/lib/gateway";
-import { errorResponse, noStore } from "@/lib/http";
+import { noStore } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
 const LDC_CHECKOUT_ENDPOINT = "https://credit.linux.do/epay/pay/submit.php";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const CHECKOUT_VALIDATION_ERRORS = new Set([
-  "请求来源校验失败，请刷新页面",
-  "会话校验已失效，请刷新页面"
-]);
 
 function ordersRedirect() {
-  return NextResponse.redirect(new URL("/orders", appUrl()), {
+  return new NextResponse(null, {
     status: 303,
-    headers: noStore
+    headers: { ...noStore, location: "/orders" }
   });
 }
 
@@ -56,24 +51,82 @@ function checkoutPage(action: string, fields: Record<string, string>) {
     main{width:min(420px,calc(100% - 40px));padding:28px;border:1px solid #e2e7ef;border-radius:16px;background:#fff;box-shadow:0 12px 36px #18223012;text-align:center}
     h1{font-size:20px;margin:0 0 8px}p{font-size:14px;color:#667085;margin:0 0 20px}
     button{border:0;border-radius:9px;padding:11px 18px;background:#315eea;color:white;font:inherit;font-weight:600;cursor:pointer}
+    button:disabled{opacity:.72;cursor:wait}
     @media(prefers-color-scheme:dark){body{background:#10141b;color:#eef2f8}main{background:#191f29;border-color:#303947}p{color:#aab4c2}}
   </style>
 </head>
 <body>
   <main>
     <h1>正在前往 LDC 收银台</h1>
-    <p>页面会自动提交安全的订单信息。若没有自动跳转，请点击下方按钮。</p>
+    <p>页面会自动提交安全的订单信息。若浏览器没有自动跳转，请点击下方按钮继续。</p>
     <form id="ldc-checkout-form" method="post" accept-charset="UTF-8" action="${escapeAttribute(action)}">
       ${hiddenFields}
-      <noscript><button type="submit">继续前往收银台</button></noscript>
+      <button type="submit">手动前往 LDC 收银台</button>
     </form>
   </main>
-  <script>document.getElementById("ldc-checkout-form")?.submit();</script>
+  <script>
+    const form = document.getElementById("ldc-checkout-form");
+    const button = form?.querySelector("button[type=submit]");
+    let submitted = false;
+    const markSubmitted = () => {
+      if (submitted) return false;
+      submitted = true;
+      if (button) {
+        button.disabled = true;
+        button.textContent = "正在前往 LDC 收银台…";
+      }
+      return true;
+    };
+    form?.addEventListener("submit", event => {
+      if (!markSubmitted()) event.preventDefault();
+    });
+    window.setTimeout(() => {
+      if (form && markSubmitted()) HTMLFormElement.prototype.submit.call(form);
+    }, 300);
+  </script>
 </body>
 </html>`;
 
   return new NextResponse(html, {
     status: 200,
+    headers: {
+      ...noStore,
+      "content-type": "text/html; charset=utf-8",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff"
+    }
+  });
+}
+
+function checkoutErrorPage(message: string, status: number) {
+  const ordersUrl = "/orders";
+  const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>支付跳转未完成</title>
+  <style>
+    :root{color-scheme:light dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f6fa;color:#182230}
+    main{width:min(420px,calc(100% - 40px));padding:28px;border:1px solid #e2e7ef;border-radius:16px;background:#fff;box-shadow:0 12px 36px #18223012;text-align:center}
+    h1{font-size:20px;margin:0 0 8px}p{font-size:14px;color:#667085;margin:0 0 20px}
+    a{display:inline-block;border-radius:9px;padding:11px 18px;background:#315eea;color:white;text-decoration:none;font-weight:600}
+    @media(prefers-color-scheme:dark){body{background:#10141b;color:#eef2f8}main{background:#191f29;border-color:#303947}p{color:#aab4c2}}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>支付跳转未完成</h1>
+    <p>${escapeAttribute(message)}</p>
+    <a href="${ordersUrl}">返回我的订单</a>
+  </main>
+</body>
+</html>`;
+
+  return new NextResponse(html, {
+    status,
     headers: {
       ...noStore,
       "content-type": "text/html; charset=utf-8",
@@ -106,13 +159,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const payment = checkoutFields(String(order.order_no), Number(order.amount_cents), config);
     return checkoutPage(payment.action, payment.fields);
   } catch (error) {
-    // A browser refresh can replay the old checkout POST without its original
-    // source context. No payment is created before these checks, so return the
-    // user to the order list where they can deliberately start a fresh POST.
-    if (error instanceof BusinessError && CHECKOUT_VALIDATION_ERRORS.has(error.message)) {
-      return ordersRedirect();
-    }
-    return errorResponse(error);
+    if (error instanceof BusinessError) return checkoutErrorPage(error.message, error.status);
+    console.error("Unhandled checkout request error:", error instanceof Error ? error.message : String(error));
+    return checkoutErrorPage("支付跳转暂时失败，请稍后重试或联系站长。", 500);
   }
 }
 
