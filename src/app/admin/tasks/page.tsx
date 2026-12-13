@@ -102,7 +102,7 @@ export default async function AdminTasksPage({ searchParams }: { searchParams: P
           <Notice tone="warn">只有未接收提交的草稿可以编辑；要改已发布任务请新建一个任务。</Notice>
         ) : (
           <ActionForm key={editing?.id || "new"} action={editing ? "taskUpdate" : "taskCreate"} csrf={csrf} submitLabel={editing ? "保存修改" : "保存任务"}
-            redirect="/admin/tasks" fields={taskFields(settings.domains, editing)} />
+            redirect={editing ? "/admin/tasks" : undefined} fields={taskFields(settings.domains, editing)} />
         )}
         {editing ? <p className="small"><Link href="/admin/tasks">取消编辑</Link></p> : null}
         </div>
