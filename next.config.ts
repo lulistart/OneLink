@@ -11,7 +11,9 @@ const config: NextConfig = {
       source: "/:path*",
       headers: [
         { key: "X-Content-Type-Options", value: "nosniff" },
-        { key: "Referrer-Policy", value: "no-referrer" },
+        // Same-origin form POSTs need a real Origin header for CSRF checks.
+        // Sensitive payment handoffs set no-referrer on their own response.
+        { key: "Referrer-Policy", value: "same-origin" },
         { key: "X-Frame-Options", value: "DENY" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" }
       ]
