@@ -10,7 +10,7 @@
 ## 1. 目录结构
 
 ```
-db/*.sql               数据库迁移，按文件名顺序执行（当前编号 001–007）
+db/*.sql               数据库迁移，按文件名顺序执行（当前编号 001–008）
 scripts/
   migrate.ts            执行 db/*.sql
   seed.ts               写入演示账号与演示任务（可重复执行）
@@ -146,7 +146,7 @@ npm run dev                    # 另开终端
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke.ps1   # 31 项端到端
 ```
 
-集成测试使用独立的 `onelink_test` 库（测试会重建相关表）。新建数据库后，按文件名顺序执行 `db/` 中的全部迁移，覆盖 `001` 至 `007`；不要只执行基础表和游客浏览迁移：
+集成测试使用独立的 `onelink_test` 库（测试会重建相关表）。新建数据库后，按文件名顺序执行 `db/` 中的全部迁移，覆盖 `001` 至 `008`；不要只执行基础表和游客浏览迁移：
 
 ```powershell
 psql -U postgres -c "CREATE DATABASE onelink_test OWNER onelink;"

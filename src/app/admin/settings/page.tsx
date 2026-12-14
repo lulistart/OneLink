@@ -18,7 +18,7 @@ export default async function AdminSettingsPage() {
       <header className="page-head">
         <div>
           <h1>站点设置</h1>
-          <p>站名、公告、允许域名、加急开关与价格。密钥只显示配置状态，不回传原值。</p>
+          <p>站名、公告、允许域名、加急名额、开关与价格。密钥只显示配置状态，不回传原值。</p>
         </div>
       </header>
 
@@ -28,13 +28,15 @@ export default async function AdminSettingsPage() {
         <Card title="基础配置">
           {owner ? (
             <ActionForm action="settings" csrf={csrf} submitLabel="保存站点设置"
-              description="开放加急前必须已配置 LDC 商户并填写有效价格。"
+              description={`开放加急前必须已配置 LDC 商户并填写有效价格。当前本轮已使用 ${settings.priority_used}/${settings.priority_capacity} 个名额；创建订单时立即占位（未付款订单也占用），达到上限后自动关闭。本轮名额不自动返还；重新开放会重置已用名额并开始新一轮。`}
               fields={[
                 { name: "siteName", label: "站点名称", required: true, defaultValue: settings.site_name, span: "full" },
                 { name: "announcement", label: "首页公告", as: "textarea", rows: 3, span: "full", defaultValue: settings.announcement },
                 { name: "domains", label: "允许的业务链接域名", as: "textarea", rows: 3, span: "full", coerce: "list", required: true,
                   defaultValue: settings.domains.join("\n"), help: "每行一个域名，支持 *.example.com；也可粘贴 https://one.google.com/（自动提取域名）；新任务默认使用此列表" },
                 { name: "price", label: "加急价格（LDC）", defaultValue: (settings.price_cents / 100).toFixed(2), help: "填 0 表示未定价" },
+                { name: "priorityCapacity", label: "本轮加急名额", as: "number", coerce: "number", required: true,
+                  min: 1, max: 10000, defaultValue: settings.priority_capacity, help: "1–10000；创建加急订单时占用（含未付款订单），达到上限自动关闭入口" },
                 { name: "priorityOpen", as: "checkbox", defaultValue: settings.priority_open, placeholder: "开放 LDC 加急入口" },
                 { name: "guestPreview", as: "checkbox", defaultValue: settings.guest_preview, span: "full",
                   placeholder: "允许游客查看任务列表与任务详情", help: "游客只能浏览；提交链接和支付仍需登录" }
@@ -45,7 +47,8 @@ export default async function AdminSettingsPage() {
               ["公告", settings.announcement],
               ["允许域名", settings.domains.join("、") || "未配置"],
               ["加急价格", money(settings.price_cents)],
-              ["加急入口", settings.priority_open ? "已开放" : "已关闭"],
+              ["加急名额", `${settings.priority_used}/${settings.priority_capacity}（已用/总额）`],
+              ["加急入口", settings.priority_used >= settings.priority_capacity ? "名额已满，自动关闭" : settings.priority_open ? "已开放" : "已关闭"],
               ["未登录可见性", settings.guest_preview ? "游客可浏览任务" : "需登录后查看"]
             ]} />
           )}

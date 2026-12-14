@@ -4,7 +4,7 @@ import type { User } from "../src/lib/types";
 
 /**
  * 集成测试：直接跑真实 PostgreSQL（onelink_test），验证事务约束与并发行为。
- * 前置：数据库 onelink_test 已按文件名顺序应用 db/ 下全部 SQL 迁移（001–007；README 中有初始化命令）。
+ * 前置：数据库 onelink_test 已按文件名顺序应用 db/ 下全部 SQL 迁移（001–008；README 中有初始化命令）。
  */
 
 const TEST_URL = process.env.TEST_DATABASE_URL || "postgresql://onelink:onelink_local_dev@127.0.0.1:5432/onelink_test";
@@ -47,7 +47,7 @@ after(async () => { await modules?.db.pool.end(); });
 beforeEach(async () => {
   await modules.db.pool.query(`TRUNCATE users, tasks, submissions, submission_events, draws, task_snapshots,
     ldc_distributions, orders, refunds, refund_attempts, notifications, audit, jobs, rate_limits, idempotency, privacy_requests, sessions, oauth_states CASCADE`);
-  await modules.db.pool.query("UPDATE settings SET priority_open=false,price_cents=0,domains=$1 WHERE id=1",
+  await modules.db.pool.query("UPDATE settings SET priority_open=false,price_cents=0,priority_capacity=100,priority_used=0,domains=$1 WHERE id=1",
     [["example.com", "*.example.com"]]);
 });
 
@@ -88,6 +88,44 @@ async function createPriorityOrder(user: User, n: number, price = 500, tag = "pr
     distributionId: rows[0].distribution_id, requestNo: rows[0].request_no
   };
 }
+
+test("LDC 加急名额并发占用不超额，最后一个订单创建后自动关闭", async () => {
+  const users = await Promise.all(Array.from({ length: 8 }, () => makeUser()));
+  await modules.db.pool.query(`UPDATE settings SET priority_open=true,price_cents=500,
+    priority_capacity=3,priority_used=0,domains=$1 WHERE id=1`, [["example.com"]]);
+
+  const results = await Promise.allSettled(users.map((user, index) => modules.svc.execute(user, "priority", {
+    link: link(500 + index, "quota"), note: "", expectedPrice: 500
+  }, idem())));
+  const accepted = results.filter(result => result.status === "fulfilled");
+  const rejected = results.filter(result => result.status === "rejected");
+  assert.equal(accepted.length, 3);
+  assert.equal(rejected.length, 5);
+  assert.ok(rejected.every(result => result.status === "rejected" && /名额已满/.test(String(result.reason))));
+
+  const [settings] = (await modules.db.pool.query("SELECT priority_open,priority_capacity,priority_used FROM settings WHERE id=1")).rows;
+  const [orders] = (await modules.db.pool.query("SELECT count(*)::int AS count FROM orders")).rows;
+  assert.equal(settings.priority_open, false);
+  assert.equal(Number(settings.priority_capacity), 3);
+  assert.equal(Number(settings.priority_used), 3);
+  assert.equal(Number(orders.count), 3);
+});
+
+test("站长重新开放 LDC 加急时重置本轮已用名额", async () => {
+  const owner = await makeUser("OWNER");
+  await modules.db.pool.query(`UPDATE settings SET priority_open=false,price_cents=500,
+    priority_capacity=7,priority_used=7,domains=$1 WHERE id=1`, [["example.com"]]);
+
+  await modules.svc.execute(owner, "settings", {
+    siteName: "OneLink", announcement: "", priorityOpen: true, priorityCapacity: 7,
+    price: "5.00", domains: ["example.com"], guestPreview: true
+  }, idem());
+
+  const [settings] = (await modules.db.pool.query("SELECT priority_open,priority_capacity,priority_used FROM settings WHERE id=1")).rows;
+  assert.equal(settings.priority_open, true);
+  assert.equal(Number(settings.priority_capacity), 7);
+  assert.equal(Number(settings.priority_used), 0);
+});
 
 async function confirmPriorityPayment(order: PriorityOrder, tradeNo: string, amountCents = 500) {
   return modules.pay.confirmPayment({ orderNo: order.orderNo, tradeNo, amountCents, pid: "test-pid" });

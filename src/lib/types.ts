@@ -13,9 +13,9 @@ export type Submission = {
   task_title?: string; username?: string; name?: string; assigned_name?: string; order_status?: string; order_id?: string;
   distribution_status?: string; refund_status?: string; refund_review_stage?: string;
 };
-export type Settings = { site_name: string; announcement: string; priority_open: boolean; price_cents: number; domains: string[]; refund_hours: number; guest_preview: boolean; };
+export type Settings = { site_name: string; announcement: string; priority_open: boolean; price_cents: number; priority_capacity: number; priority_used: number; domains: string[]; refund_hours: number; guest_preview: boolean; };
 export type Bootstrap = {
   user: User | null; csrf: string; demo: boolean; oauth: boolean; payment: boolean; appUrl: string; settings: Settings;
   tasks: Task[]; submissions: Record<string, unknown>[]; orders: Record<string, unknown>[]; notifications: Record<string, unknown>[];
-  stats: Record<string, number>; users?: Record<string, unknown>[]; audit?: Record<string, unknown>[];
+  stats: Record<string, number>; audit?: Record<string, unknown>[];
 };

@@ -204,7 +204,10 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
   }
   if (action === "priority") {
     const data = z.object({ link: z.string().max(8192), note: text.default(""), expectedPrice: z.number().int().positive() }).parse(input);
-    const [settings] = await query("SELECT * FROM settings WHERE id=1 FOR SHARE", [], db);
+    const [settings] = await query("SELECT * FROM settings WHERE id=1 FOR UPDATE", [], db);
+    const capacity = Number(settings.priority_capacity);
+    const used = Number(settings.priority_used);
+    if (used >= capacity) fail("本轮加急名额已满，暂不接受新的加急", 409);
     if (!settings.priority_open || settings.price_cents <= 0 || !paymentConfigured()) fail("加急服务尚未开放", 409);
     if (settings.price_cents !== data.expectedPrice) fail("加急价格已更新，请刷新页面后重新确认", 409);
     const config = merchant();
@@ -220,9 +223,15 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
     const requestNo = `LD${Date.now()}${token(8).toUpperCase()}`;
     await query(`INSERT INTO ldc_distributions(order_id,request_no,recipient_id,recipient_username,amount_cents)
       VALUES($1,$2,$3,$4,$5)`, [order.id, requestNo, process.env.LDC_ADMIN_USER_ID, process.env.LDC_ADMIN_USERNAME, settings.price_cents], db);
+    const [quota] = await query(`UPDATE settings
+      SET priority_used=priority_used+1,
+          priority_open=CASE WHEN priority_used+1 >= priority_capacity THEN false ELSE priority_open END
+      WHERE id=1
+      RETURNING priority_used,priority_capacity,priority_open`, [], db);
     await event(db, sub.id, user.id, "ORDER_CREATED", "加急订单已创建，等待付款");
     await query("INSERT INTO jobs(kind,reference_id,unique_key,run_at) VALUES('CHECK_PAYMENT',$1,$2,now()+interval '30 seconds')", [order.id, `payment:${order.id}`], db);
-    return { id: sub.id, orderId: order.id, checkout: url, message: "订单已创建" };
+    return { id: sub.id, orderId: order.id, checkout: url,
+      message: quota.priority_open ? "订单已创建" : `订单已创建，本轮名额已满（${quota.priority_used}/${quota.priority_capacity}），加急入口已自动关闭` };
   }
   if (["withdraw", "edit", "supplement", "reply", "claim", "result", "quickResult", "transfer", "correct", "invalidate", "distributionResolve"].includes(action)) {
     const data = z.object({ id, link: z.string().max(8192).optional(), body: text.default(""), status: z.string().optional(), internal: z.boolean().default(false), assignee: id.optional(), confirmed: z.boolean().default(false) }).parse(input);
@@ -433,17 +442,22 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
   if (action === "settings") {
     requireOwner(user);
     const data = z.object({ siteName: z.string().trim().min(1).max(40), announcement: text, priorityOpen: z.boolean(),
-      price: z.string(), domains: z.array(z.string().trim().min(3).max(200)).min(1),
+      priorityCapacity: z.number().int().min(1).max(10000), price: z.string(), domains: z.array(z.string().trim().min(3).max(200)).min(1),
       guestPreview: z.boolean().optional() }).parse(input);
     const domains = [...new Set(data.domains.map(normalizeDomainEntry))];
     const price = data.price === "0" || data.price === "0.00" ? 0 : cents(data.price);
     for (const domain of domains) validateLink(`https://${domain.replace(/^\*\./, "test.")}/`, [domain]);
     if (data.priorityOpen && (!paymentConfigured() || price <= 0)) fail("请先配置 LDC 商户和有效价格，再开放加急");
+    const [currentSettings] = await query("SELECT priority_open,priority_used FROM settings WHERE id=1 FOR UPDATE", [], db);
+    const priorityUsed = !currentSettings.priority_open && data.priorityOpen ? 0 : Number(currentSettings.priority_used);
+    const priorityOpen = data.priorityOpen && priorityUsed < data.priorityCapacity;
     // 未提交 guestPreview 时保持原值，避免旧客户端/脚本误把开关关掉。
-    await query(`UPDATE settings SET site_name=$1,announcement=$2,priority_open=$3,price_cents=$4,domains=$5,
-      guest_preview=coalesce($6,guest_preview) WHERE id=1`,
-      [data.siteName, data.announcement, data.priorityOpen, price, domains, data.guestPreview ?? null], db);
-    return { message: "站点设置已保存" };
+    await query(`UPDATE settings SET site_name=$1,announcement=$2,priority_open=$3,price_cents=$4,
+      priority_capacity=$5,priority_used=$6,domains=$7,guest_preview=coalesce($8,guest_preview) WHERE id=1`,
+      [data.siteName, data.announcement, priorityOpen, price, data.priorityCapacity, priorityUsed, domains, data.guestPreview ?? null], db);
+    return { message: data.priorityOpen && !priorityOpen
+      ? `站点设置已保存；本轮名额已满（${priorityUsed}/${data.priorityCapacity}），加急入口保持关闭`
+      : "站点设置已保存" };
   }
   if (action === "role") {
     requireOwner(user);

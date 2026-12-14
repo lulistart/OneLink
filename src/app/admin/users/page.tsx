@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { session } from "@/lib/auth";
 import { auditLog, privacyQueue, staffUsers } from "@/lib/data";
 import { fmtDate } from "@/lib/format";
@@ -7,10 +8,24 @@ import { ActionForm } from "@/components/ActionForm";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "用户与审计" };
 
-export default async function AdminUsersPage() {
+export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; page?: string | string[] }> }) {
   const { user, csrf } = await session();
-  const [rows, privacy, logs] = await Promise.all([staffUsers(), privacyQueue(), auditLog()]);
+  const params = await searchParams;
+  const queryText = (typeof params.q === "string" ? params.q : "").trim().slice(0, 100);
+  const requestedPage = typeof params.page === "string" ? Math.max(1, Math.trunc(Number(params.page) || 1)) : 1;
+  const [users, privacy, logs] = await Promise.all([
+    staffUsers({ query: queryText, page: requestedPage, pageSize: 25 }), privacyQueue(), auditLog()
+  ]);
+  const { rows, total, page, pageSize, totalPages } = users;
   const owner = user?.role === "OWNER";
+  const firstUser = total ? (page - 1) * pageSize + 1 : 0;
+  const lastUser = Math.min(page * pageSize, total);
+  function pageUrl(nextPage: number) {
+    const query = new URLSearchParams();
+    if (queryText) query.set("q", queryText);
+    query.set("page", String(nextPage));
+    return `/admin/users?${query.toString()}`;
+  }
   return (
     <div className="stack">
       <header className="page-head">
@@ -22,8 +37,19 @@ export default async function AdminUsersPage() {
 
       {!owner ? <Notice tone="info">处理员只读：人员与权限变更需要站长权限。</Notice> : null}
 
-      <Card title={`用户 ${rows.length} 位`}>
-        <div className="table-wrap">
+      <Card title={`用户 ${total} 位`}>
+        <form className="filter-bar user-search" method="get" action="/admin/users">
+          <label className="field filter-search"><span className="sr-only">搜索用户</span>
+            <input type="search" name="q" maxLength={100} defaultValue={queryText} placeholder="搜索昵称、用户名、Linux DO ID" />
+          </label>
+          <button className="button button-ghost" type="submit">搜索用户</button>
+          {queryText ? <Link className="small" href="/admin/users">清除搜索</Link> : null}
+        </form>
+        <div className="list-caption">
+          <span>{queryText ? `“${queryText}”的搜索结果` : "全部用户"} · 共 {total} 位</span>
+          <span>{total ? `显示 ${firstUser}–${lastUser} 位` : "每页 25 位"}</span>
+        </div>
+        {rows.length ? <div className="table-wrap">
           <table>
             <thead><tr><th>用户</th><th>信任等级</th><th>角色</th><th>状态</th><th>提交 / 已付订单</th><th>加入时间</th>{owner ? <th>调整</th> : null}</tr></thead>
             <tbody>
@@ -52,7 +78,12 @@ export default async function AdminUsersPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </div> : <Empty>{queryText ? "没有找到匹配的用户。" : "暂无用户。"}</Empty>}
+        {totalPages > 1 ? <nav className="pagination" aria-label="用户分页">
+          {page > 1 ? <Link className="button button-ghost button-sm" href={pageUrl(page - 1)}>上一页</Link> : null}
+          <span className="small muted">第 {page} / {totalPages} 页</span>
+          {page < totalPages ? <Link className="button button-ghost button-sm" href={pageUrl(page + 1)}>下一页</Link> : null}
+        </nav> : null}
       </Card>
 
       <Card title={`数据删除申请（${privacy.length}）`}>

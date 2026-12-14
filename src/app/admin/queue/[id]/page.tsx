@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { session } from "@/lib/auth";
-import { readSubmission, submissionEvents, staffUsers } from "@/lib/data";
+import { readSubmission, submissionEvents, staffAssignees } from "@/lib/data";
 import { channel, fmtDate, money, orderLabel, submissionLabel, entryLabel } from "@/lib/format";
 import { Badge, Card, Empty, KeyValue, Notice } from "@/components/ui";
 import { ActionForm } from "@/components/ActionForm";
@@ -43,7 +43,7 @@ export default async function AdminSubmissionPage({ params }: { params: Promise<
     : ["无订单", "muted"];
   const distribution = distributionMessage(sub.distribution_status);
   const owner = user.role === "OWNER";
-  const handlers = owner ? (await staffUsers()).filter(row => row.role !== "USER" && !row.banned) : [];
+  const handlers = owner ? await staffAssignees() : [];
   const active = ["PROCESSING", "NEEDS_INPUT"].includes(String(sub.status));
   const canSetResult = active && (owner || sub.assigned_to === user.id);
   const canInvalidate = owner && sub.kind === "LOTTERY" && sub.task_state === "OPEN" && sub.entry_status === "ACTIVE";

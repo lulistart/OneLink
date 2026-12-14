@@ -9,7 +9,7 @@ const TASK_COLUMNS = `t.id,t.title,t.description,t.kind,t.state,t.capacity,t.acc
   (SELECT d.created_at FROM draws d WHERE d.task_id=t.id) AS drawn_at`;
 
 export async function readSettings(): Promise<Settings> {
-  const [row] = await query("SELECT site_name,announcement,priority_open,price_cents,domains,refund_hours,guest_preview FROM settings WHERE id=1");
+  const [row] = await query("SELECT site_name,announcement,priority_open,price_cents,priority_capacity,priority_used,domains,refund_hours,guest_preview FROM settings WHERE id=1");
   return row as Settings;
 }
 
@@ -157,11 +157,34 @@ export async function counters(user: User | null): Promise<Record<string, number
   return stats;
 }
 
-export async function staffUsers() {
-  return await query(`SELECT id,linuxdo_id,username,name,avatar,trust_level,role,banned,created_at,
+export async function staffUsers(options: { query?: string; page?: number; pageSize?: number } = {}) {
+  const search = (options.query || "").trim().slice(0, 100);
+  const pageSize = Math.min(50, Math.max(1, Math.trunc(options.pageSize || 25)));
+  const requestedPage = Math.max(1, Math.trunc(options.page || 1));
+  const values: unknown[] = [];
+  const where = search
+    ? `WHERE (name ILIKE $1 ESCAPE E'\\\\' OR username ILIKE $1 ESCAPE E'\\\\'
+        OR linuxdo_id::text ILIKE $1 ESCAPE E'\\\\' OR id::text ILIKE $1 ESCAPE E'\\\\')`
+    : "";
+  if (search) values.push(`%${search.replace(/[\\%_]/g, "\\\\$&")}%`);
+  const [count] = await query<{ total: number }>(`SELECT count(*)::int AS total FROM users ${where}`, values);
+  const total = Number(count?.total || 0);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const queryValues = [...values, pageSize, (page - 1) * pageSize];
+  const rows = await query(`SELECT id,linuxdo_id,username,name,avatar,trust_level,role,banned,created_at,
       (SELECT count(*)::int FROM submissions s WHERE s.user_id=users.id) AS submissions,
       (SELECT count(*)::int FROM orders o WHERE o.user_id=users.id AND o.status IN ('PAID','REFUND_PENDING'))::int AS paid_orders
-    FROM users ORDER BY (role='OWNER') DESC,(role='OPERATOR') DESC,created_at DESC LIMIT 500`);
+    FROM users ${where}
+    ORDER BY (role='OWNER') DESC,(role='OPERATOR') DESC,created_at DESC,id
+    LIMIT $${queryValues.length - 1} OFFSET $${queryValues.length}`, queryValues);
+  return { rows, total, page, pageSize, totalPages };
+}
+
+export async function staffAssignees() {
+  return await query(`SELECT id,username,name,role,banned FROM users
+    WHERE role IN ('OWNER','OPERATOR') AND NOT banned
+    ORDER BY (role='OWNER') DESC,created_at DESC,id`);
 }
 
 export async function staffSubmissions(filter: { status?: string; kind?: string; taskId?: string; query?: string; order?: "queue" | "recent"; limit?: number; offset?: number }) {
@@ -247,9 +270,6 @@ export async function getBootstrap(viewer: User | null, csrf: string): Promise<B
     orders: viewer ? (await ownOrders(viewer.id)) as never[] : [],
     notifications: viewer ? (await notifications(viewer.id)) as never[] : [],
     stats: await counters(viewer),
-    ...(staff ? {
-      users: await staffUsers(),
-      audit: await auditLog() as never[]
-    } : {})
+    ...(staff ? { audit: await auditLog() as never[] } : {})
   };
 }

@@ -55,8 +55,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const tasks = gated ? [] : (await listTasks(user)).filter(t => !["DRAFT", "CANCELED"].includes(t.state));
   const now = Date.now();
   const current = tasks.filter(t => !taskAvailability(t, user, now).ended);
-  const visible = history ? tasks.filter(t => taskAvailability(t, user, now).ended) : current;
-  const priority = settings.priority_open && settings.price_cents > 0 && paymentConfigured();
+  const historyTasks = tasks.filter(t => taskAvailability(t, user, now).ended);
+  const visible = history ? historyTasks : current;
+  const priority = settings.priority_open && settings.priority_used < settings.priority_capacity
+    && settings.price_cents > 0 && paymentConfigured();
+  const priorityRemaining = Math.max(settings.priority_capacity - settings.priority_used, 0);
   return (
     <div className="collection-page stack">
       {!gated && <AutoRefresh seconds={30} />}
@@ -64,7 +67,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <h1>链接征集</h1>
         {!gated && <nav aria-label="征集状态" className="segments">
           <Link href="/" aria-current={!history ? "page" : undefined}>当前任务 <span>{current.length}</span></Link>
-          <Link href="/?view=history" aria-current={history ? "page" : undefined}>历史任务</Link>
+          <Link href="/?view=history" aria-current={history ? "page" : undefined}>历史任务 <span>{historyTasks.length}</span></Link>
         </nav>}
       </header>
       {settings.announcement && <div className="announcement"><Megaphone size={16} /><span>{settings.announcement}</span></div>}
@@ -79,7 +82,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </section>}
       <Link className="priority-line" href="/priority">
         <span className="priority-icon"><Zap size={21} /></span>
-        <div><strong>LDC 加急</strong><p>{priority ? "付款确认并核实管理员到账后，进入优先队列" : "暂未开放"}</p></div>
+        <div><strong>LDC 加急</strong><p>{priority ? `本轮剩余 ${priorityRemaining} 个名额，付款确认并核实管理员到账后进入优先队列` : priorityRemaining === 0 ? "本轮名额已满" : "暂未开放"}</p></div>
         <span className="spacer" />{priority && <strong>{money(settings.price_cents)}</strong>}<ArrowRight size={18} />
       </Link>
     </div>
