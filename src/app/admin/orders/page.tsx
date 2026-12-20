@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { session } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { isActiveOwner, isActiveStaff, session } from "@/lib/auth";
 import { staffOrders } from "@/lib/data";
 import { fmtDate, money, orderLabel, refundLabel } from "@/lib/format";
 import { Badge, Card, Empty, KeyValue, Notice } from "@/components/ui";
@@ -36,9 +37,11 @@ function refundAttemptLabel(attemptNo: unknown, status: unknown) {
 
 export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<{ focus?: string }> }) {
   const { user, csrf } = await session();
+  if (!user) redirect("/login?returnTo=/admin/orders");
+  if (!isActiveStaff(user)) redirect("/");
   const params = await searchParams;
   const rows = await staffOrders();
-  const owner = user?.role === "OWNER";
+  const owner = isActiveOwner(user);
   const focus = params.focus ? rows.find(row => row.id === params.focus) : undefined;
   return (
     <div className="stack">
@@ -74,7 +77,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
             ["关联记录", <Link key="l" href={`/admin/queue/${focus.submission_id}`}>{String(focus.host)}</Link>]
           ]} />
           <div className="row">
-            {["PENDING", "REVIEW"].includes(String(focus.status)) ? <QueryOrderButton orderId={String(focus.id)} compact={false} /> : null}
+            {["PENDING", "REVIEW"].includes(String(focus.status)) ? <QueryOrderButton orderId={String(focus.id)} csrf={csrf} compact={false} /> : null}
             <Link className="button button-ghost" href="/admin/orders">关闭</Link>
           </div>
           {owner ? (
@@ -98,7 +101,9 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
               {["PAID", "REFUND_REVIEW"].includes(String(focus.status)) && focus.distribution_status === "REVIEW" ? (
                 <>
                   <ActionForm action="distributionResolve" csrf={csrf} payload={{ id: focus.submission_id }} submitLabel="核实管理员已到账" variant="primary"
-                    confirmText="确认你已在 LDC 后台核对这笔转账已到账？确认后将停止加急并要求先转回收款账户。"
+                    confirmText={focus.status === "REFUND_REVIEW" || focus.cancel_requested
+                      ? "确认你已在 LDC 后台核对这笔转账已到账？确认后将停止加急并要求先转回收款账户。"
+                      : "确认你已在 LDC 后台核对这笔转账已到账？确认后链接将立即进入优先处理队列。"}
                     fields={[
                       { name: "body", label: "LDC 已到账凭据（内部留存）", as: "textarea", rows: 2, span: "full", required: true },
                       { name: "confirmed", label: "已核对", as: "checkbox", placeholder: "我已核实管理员账户已收到这笔 LDC", required: true }
@@ -171,7 +176,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                       <td>
                         <div className="table-actions">
                           <Link className="button button-ghost button-sm" href={`/admin/orders?focus=${row.id}`}>核对</Link>
-                          {["PENDING", "REVIEW"].includes(String(row.status)) ? <QueryOrderButton orderId={String(row.id)} /> : null}
+                          {["PENDING", "REVIEW"].includes(String(row.status)) ? <QueryOrderButton orderId={String(row.id)} csrf={csrf} /> : null}
                         </div>
                       </td>
                     </tr>

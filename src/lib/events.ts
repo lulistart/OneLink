@@ -11,7 +11,7 @@ export async function notify(db: DB, user: string, title: string, body: string, 
     [user, title, body, reference, eventKey], db);
 }
 
-export async function staffNotify(db: DB, title: string, body: string, reference: string, eventKey: string, ownerOnly = false) {
+export async function staffNotify(db: DB, title: string, body: string, reference: string | null, eventKey: string, ownerOnly = false) {
   const roles = ownerOnly ? ["OWNER"] : ["OWNER", "OPERATOR"];
   for (const staff of await query("SELECT id FROM users WHERE NOT banned AND role=ANY($1::text[])", [roles], db))
     await notify(db, staff.id, title, body, reference, eventKey);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BusinessError, checkCsrf, rateLimit, session } from "@/lib/auth";
+import { BusinessError, checkCsrf, rateLimit, requireJsonContentType, session } from "@/lib/auth";
 import { errorResponse, jsonResponse } from "@/lib/http";
 import { execute } from "@/lib/service";
 
@@ -16,6 +16,7 @@ export async function POST(request: Request) {
     const { user, csrf } = await session();
     if (!user) throw new BusinessError("请先使用 Linux DO 登录", 401);
     checkCsrf(request, csrf);
+    requireJsonContentType(request);
     await rateLimit(`action:${user.id}`, 120, 60);
     const payload = body.parse(await request.json());
     const result = await execute(user, payload.action, payload.input ?? {}, payload.idem);

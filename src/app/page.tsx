@@ -81,9 +81,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         {user?.role === "OWNER" && !user.banned && !history && <Link href="/admin/tasks?new=1#new-task">发布征集任务</Link>}
       </section>}
       <Link className="priority-line" href="/priority">
-        <span className="priority-icon"><Zap size={21} /></span>
-        <div><strong>LDC 加急</strong><p>{priority ? `本轮剩余 ${priorityRemaining} 个名额，付款确认并核实管理员到账后进入优先队列` : priorityRemaining === 0 ? "本轮名额已满" : "暂未开放"}</p></div>
-        <span className="spacer" />{priority && <strong>{money(settings.price_cents)}</strong>}<ArrowRight size={18} />
+        <span className="priority-icon"><Zap size={20} /></span>
+        <div className="priority-copy"><strong>LDC 加急</strong><p>{priority ? `本轮剩余 ${priorityRemaining} 个名额，付款确认并核实管理员到账后进入优先队列` : priorityRemaining === 0 ? "本轮名额已满" : "暂未开放"}</p></div>
+        <span className="spacer" />{priority && <span className="priority-price">{money(settings.price_cents)}</span>}<ArrowRight size={18} />
       </Link>
     </div>
   );

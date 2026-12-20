@@ -44,10 +44,11 @@ async function handleNotification(fields: Record<string, string>) {
   try {
     const [order] = await query(
       "SELECT id,order_no,amount_cents,merchant_id,config_version FROM orders WHERE order_no=$1", [orderNo]);
-    if (!order) return text("unknown order", 404);
+    if (!order) return text("invalid notification", 400);
     const config = merchant(order.config_version);
-    if (pid !== order.merchant_id || pid !== config.pid) return text("merchant mismatch", 400);
-    if (!verifySignature(fields, config.key)) return text("bad sign", 400);
+    if (pid !== order.merchant_id || pid !== config.pid || !verifySignature(fields, config.key)) {
+      return text("invalid notification", 400);
+    }
 
     // A signed notification with another trade state is acknowledged without payment state changes.
     if (fields.trade_status !== "TRADE_SUCCESS") return text("success", 200);

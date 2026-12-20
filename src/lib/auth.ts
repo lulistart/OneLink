@@ -6,7 +6,7 @@ import { BusinessError } from "./authz";
 import { isAllowedRequestOrigin } from "./origin";
 import type { User } from "./types";
 
-export { BusinessError, requireUser, requireStaff, requireOwner } from "./authz";
+export { BusinessError, isActiveOwner, isActiveStaff, isUuid, requireUser, requireStaff, requireOwner } from "./authz";
 
 function safeLocalReturnTo(returnTo: string) {
   return returnTo.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("\\") ? returnTo : "/";
@@ -47,6 +47,16 @@ export function checkOrigin(request: Request) {
 export function checkCsrf(request: Request, csrf: string, submittedToken = request.headers.get("x-csrf-token") || "") {
   checkOrigin(request);
   if (!csrf || !equal(submittedToken, csrf)) throw new BusinessError("会话校验已失效，请刷新页面", 403);
+}
+export function requireJsonContentType(request: Request) {
+  const mediaType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  if (mediaType !== "application/json") throw new BusinessError("请求内容类型无效", 415);
+}
+export function clientIp(request: Request) {
+  const direct = request.headers.get("x-real-ip")?.trim();
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",", 1)[0]?.trim();
+  const raw = (direct || forwarded || "unknown").slice(0, 64);
+  return /^[0-9a-fA-F:.,-]+$/.test(raw) ? raw : "unknown";
 }
 export async function rateLimit(bucket: string, max = 30, seconds = 60) {
   const [row] = await query(`INSERT INTO rate_limits(bucket,hits,reset_at) VALUES($1,1,now()+$2*interval '1 second')

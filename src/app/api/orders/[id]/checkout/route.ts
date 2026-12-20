@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { BusinessError, checkCsrf, requireUser, session } from "@/lib/auth";
+import { BusinessError, checkCsrf, isActiveStaff, requireUser, session } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { checkoutFields, merchant } from "@/lib/gateway";
 import { noStore } from "@/lib/http";
@@ -38,6 +39,27 @@ function checkoutPage(action: string, fields: Record<string, string>) {
     return `<input type="hidden" name="${escapeAttribute(name)}" value="${escapeAttribute(value)}">`;
   }).join("\n");
 
+  const inlineScript = `
+    const form = document.getElementById("ldc-checkout-form");
+    const button = form?.querySelector("button[type=submit]");
+    let submitted = false;
+    const markSubmitted = () => {
+      if (submitted) return false;
+      submitted = true;
+      if (button) {
+        button.disabled = true;
+        button.textContent = "正在前往 LDC 收银台…";
+      }
+      return true;
+    };
+    form?.addEventListener("submit", event => {
+      if (!markSubmitted()) event.preventDefault();
+    });
+    window.setTimeout(() => {
+      if (form && markSubmitted()) HTMLFormElement.prototype.submit.call(form);
+    }, 300);
+  `;
+  const scriptHash = createHash("sha256").update(inlineScript).digest("base64");
   const html = `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -64,26 +86,7 @@ function checkoutPage(action: string, fields: Record<string, string>) {
       <button type="submit">手动前往 LDC 收银台</button>
     </form>
   </main>
-  <script>
-    const form = document.getElementById("ldc-checkout-form");
-    const button = form?.querySelector("button[type=submit]");
-    let submitted = false;
-    const markSubmitted = () => {
-      if (submitted) return false;
-      submitted = true;
-      if (button) {
-        button.disabled = true;
-        button.textContent = "正在前往 LDC 收银台…";
-      }
-      return true;
-    };
-    form?.addEventListener("submit", event => {
-      if (!markSubmitted()) event.preventDefault();
-    });
-    window.setTimeout(() => {
-      if (form && markSubmitted()) HTMLFormElement.prototype.submit.call(form);
-    }, 300);
-  </script>
+  <script>${inlineScript}</script>
 </body>
 </html>`;
 
@@ -92,6 +95,7 @@ function checkoutPage(action: string, fields: Record<string, string>) {
     headers: {
       ...noStore,
       "content-type": "text/html; charset=utf-8",
+      "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${scriptHash}'; form-action ${LDC_CHECKOUT_ENDPOINT}; frame-ancestors 'none'; base-uri 'none'`,
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff"
     }
@@ -130,6 +134,7 @@ function checkoutErrorPage(message: string, status: number) {
     headers: {
       ...noStore,
       "content-type": "text/html; charset=utf-8",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff"
     }
@@ -150,7 +155,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const [order] = await query(`SELECT id,user_id,order_no,status,cancel_requested,config_version,amount_cents
       FROM orders WHERE id=$1`, [id]);
     if (!order) throw new BusinessError("订单不存在", 404);
-    if (order.user_id !== user.id && user.role === "USER") throw new BusinessError("没有权限访问该订单", 403);
+    if (order.user_id !== user.id && !isActiveStaff(user)) throw new BusinessError("没有权限访问该订单", 403);
     if (order.status !== "PENDING" || order.cancel_requested !== false) {
       throw new BusinessError("该订单当前不能继续支付", 409);
     }

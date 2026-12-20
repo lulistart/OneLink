@@ -1,6 +1,11 @@
 import { query } from "./db";
+import { isActiveStaff } from "./authz";
 import { appUrl, demoMode, oauthConfigured, paymentConfigured } from "./env";
 import type { Bootstrap, Settings, Task, User } from "./types";
+
+function escapeLike(value: string) {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
 
 const TASK_COLUMNS = `t.id,t.title,t.description,t.kind,t.state,t.capacity,t.accepted,t.winners_count,t.min_trust,
   t.domains,t.starts_at,t.ends_at,t.created_at,t.seed_commit,t.announcement,t.cancel_reason,
@@ -14,7 +19,7 @@ export async function readSettings(): Promise<Settings> {
 }
 
 export async function listTasks(viewer: User | null): Promise<Task[]> {
-  const staff = !!viewer && viewer.role !== "USER";
+  const staff = isActiveStaff(viewer);
   const rows = await query(`SELECT ${TASK_COLUMNS},
       (SELECT s.id FROM submissions s WHERE s.task_id=t.id AND s.user_id=$1) AS own_submission
     FROM tasks t
@@ -43,7 +48,7 @@ export async function readTaskForStaff(taskId: string) {
 }
 
 export async function readTask(taskId: string, viewer: User | null) {
-  const staff = !!viewer && viewer.role !== "USER";
+  const staff = isActiveStaff(viewer);
   const [task] = await query(`SELECT ${TASK_COLUMNS},
       (SELECT s.id FROM submissions s WHERE s.task_id=t.id AND s.user_id=$2) AS own_submission
     FROM tasks t WHERE t.id=$1 AND (t.state NOT IN ('DRAFT','CANCELED') OR $3::boolean)`, [taskId, viewer?.id ?? null, staff]);
@@ -114,6 +119,11 @@ export async function notifications(userId: string) {
   return await query("SELECT id,title,body,reference_id,read_at,created_at FROM notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100", [userId]);
 }
 
+export async function unreadNotificationCount(userId: string): Promise<number> {
+  const [row] = await query<{ n: number }>("SELECT count(*)::int AS n FROM notifications WHERE user_id=$1 AND read_at IS NULL", [userId]);
+  return row?.n || 0;
+}
+
 export async function counters(user: User | null): Promise<Record<string, number>> {
   const stats: Record<string, number> = {};
   if (!user) return stats;
@@ -128,7 +138,7 @@ export async function counters(user: User | null): Promise<Record<string, number
   Object.assign(stats, mine);
   const [unread] = await query("SELECT count(*)::int AS n FROM notifications WHERE user_id=$1 AND read_at IS NULL", [user.id]);
   stats.unread = unread.n;
-  if (user.role === "USER") return stats;
+  if (!isActiveStaff(user)) return stats;
   const [flow] = await query(`SELECT
       count(*) FILTER (WHERE status='QUEUED' AND kind='PRIORITY')::int AS priority_queue,
       count(*) FILTER (WHERE status='QUEUED' AND kind<>'PRIORITY')::int AS free_queue,
@@ -136,9 +146,9 @@ export async function counters(user: User | null): Promise<Record<string, number
       count(*) FILTER (WHERE status='NEEDS_INPUT')::int AS staff_needs_input,
       count(*) FILTER (WHERE status='SUCCEEDED')::int AS staff_succeeded,
       count(*) FILTER (WHERE status='FAILED')::int AS staff_failed,
-      count(*) FILTER (WHERE created_at::date=now()::date)::int AS today_submissions,
-      count(*) FILTER (WHERE completed_at::date=now()::date AND status='SUCCEEDED')::int AS today_succeeded,
-      count(*) FILTER (WHERE completed_at::date=now()::date AND status='FAILED')::int AS today_failed
+      count(*) FILTER (WHERE (created_at AT TIME ZONE 'Asia/Shanghai')::date=(now() AT TIME ZONE 'Asia/Shanghai')::date)::int AS today_submissions,
+      count(*) FILTER (WHERE (completed_at AT TIME ZONE 'Asia/Shanghai')::date=(now() AT TIME ZONE 'Asia/Shanghai')::date AND status='SUCCEEDED')::int AS today_succeeded,
+      count(*) FILTER (WHERE (completed_at AT TIME ZONE 'Asia/Shanghai')::date=(now() AT TIME ZONE 'Asia/Shanghai')::date AND status='FAILED')::int AS today_failed
     FROM submissions`);
   Object.assign(stats, flow);
   const [money] = await query(`SELECT
@@ -166,7 +176,7 @@ export async function staffUsers(options: { query?: string; page?: number; pageS
     ? `WHERE (name ILIKE $1 ESCAPE E'\\\\' OR username ILIKE $1 ESCAPE E'\\\\'
         OR linuxdo_id::text ILIKE $1 ESCAPE E'\\\\' OR id::text ILIKE $1 ESCAPE E'\\\\')`
     : "";
-  if (search) values.push(`%${search.replace(/[\\%_]/g, "\\\\$&")}%`);
+  if (search) values.push(`%${escapeLike(search)}%`);
   const [count] = await query<{ total: number }>(`SELECT count(*)::int AS total FROM users ${where}`, values);
   const total = Number(count?.total || 0);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -192,7 +202,13 @@ export async function staffSubmissions(filter: { status?: string; kind?: string;
   if (filter.status) { values.push(filter.status); where.push(`s.status=$${values.length}`); }
   if (filter.kind) { values.push(filter.kind); where.push(`s.kind=$${values.length}`); }
   if (filter.taskId) { values.push(filter.taskId); where.push(`s.task_id=$${values.length}`); }
-  if (filter.query) { values.push(`%${filter.query}%`); where.push(`(u.name ILIKE $${values.length} OR o.order_no ILIKE $${values.length} OR s.host ILIKE $${values.length})`); }
+  if (filter.query) {
+    const search = filter.query.trim().slice(0, 100);
+    if (search) {
+      values.push(`%${escapeLike(search)}%`);
+      where.push(`(u.name ILIKE $${values.length} ESCAPE E'\\\\' OR o.order_no ILIKE $${values.length} ESCAPE E'\\\\' OR s.host ILIKE $${values.length} ESCAPE E'\\\\')`);
+    }
+  }
   // 未完成记录优先；已付款加急排在前面，管理员仍可自主选择处理。
   const order = filter.order === "recent" ? "s.created_at DESC,s.id" :
     "(s.status IN ('QUEUED','PROCESSING','NEEDS_INPUT')) DESC,(s.kind='PRIORITY') DESC,s.queued_at NULLS LAST,s.created_at,s.id";
@@ -255,7 +271,7 @@ export async function priorityBacklog() {
 }
 
 export async function getBootstrap(viewer: User | null, csrf: string): Promise<Bootstrap> {
-  const staff = viewer && viewer.role !== "USER" ? true : false;
+  const staff = isActiveStaff(viewer);
   const settings = await readSettings();
   return {
     user: viewer,

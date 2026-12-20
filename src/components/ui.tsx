@@ -38,7 +38,10 @@ export function Progress({ value, max, label }: { value: number; max: number; la
   const percent = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
   return (
     <div className="progress-group">
-      <div className="progress-caption"><span>已征集</span><strong>{value}<span className="muted"> / {max}</span></strong></div>
+      <div className="progress-caption">
+        <span>已征集 · {percent}%</span>
+        <strong>{value}<span className="muted"> / {max}</span></strong>
+      </div>
       <div className="progress" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={max} aria-label={label || "名额进度"}>
         <span style={{ width: `${percent}%` }} />
       </div>

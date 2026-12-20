@@ -54,7 +54,7 @@ export default async function OrdersPage() {
         </div>
         <Link className="button button-primary" href="/priority">提交加急链接</Link>
       </header>
-      <Suspense fallback={null}><PaymentReturn /></Suspense>
+      <Suspense fallback={null}><PaymentReturn csrf={csrf} /></Suspense>
 
       {rows.length ? (
         <div className="grid grid-2">
@@ -98,7 +98,7 @@ export default async function OrdersPage() {
                         <button className="button button-primary button-sm" type="submit">继续支付</button>
                       </form>
                     ) : null}
-                    {pending ? <QueryOrderButton orderId={row.id as string} /> : null}
+                    {pending ? <QueryOrderButton orderId={row.id as string} csrf={csrf} /> : null}
                     {row.status === "PENDING" && !row.cancel_requested ? (
                       <ActionForm action="cancelOrder" csrf={csrf} payload={{ id: row.id }} submitLabel="取消订单" variant="ghost"
                         compact confirmText="取消请求后，系统仍会核实付款结果；已到账的款项会按退款流程处理。确认？" />

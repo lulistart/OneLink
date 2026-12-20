@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { session } from "@/lib/auth";
+import { ArrowLeft } from "lucide-react";
+import { isActiveOwner, isActiveStaff, isUuid, session } from "@/lib/auth";
 import { readSubmission, submissionEvents, staffAssignees } from "@/lib/data";
 import { channel, fmtDate, money, orderLabel, submissionLabel, entryLabel } from "@/lib/format";
 import { Badge, Card, Empty, KeyValue, Notice } from "@/components/ui";
@@ -31,7 +32,8 @@ export default async function AdminSubmissionPage({ params }: { params: Promise<
   const { id } = await params;
   const { user, csrf } = await session();
   if (!user) redirect(`/login?returnTo=/admin/queue/${id}`);
-  if (user.role === "USER" || user.banned) redirect("/");
+  if (!isActiveStaff(user)) redirect("/");
+  if (!isUuid(id)) notFound();
 
   const sub = await readSubmission(id);
   if (!sub) notFound();
@@ -42,7 +44,7 @@ export default async function AdminSubmissionPage({ params }: { params: Promise<
     ? orderLabel(String(sub.order_status))
     : ["无订单", "muted"];
   const distribution = distributionMessage(sub.distribution_status);
-  const owner = user.role === "OWNER";
+  const owner = isActiveOwner(user);
   const handlers = owner ? await staffAssignees() : [];
   const active = ["PROCESSING", "NEEDS_INPUT"].includes(String(sub.status));
   const canSetResult = active && (owner || sub.assigned_to === user.id);
@@ -52,9 +54,9 @@ export default async function AdminSubmissionPage({ params }: { params: Promise<
 
   return (
     <div className="stack queue-detail">
+      <Link className="back-link" href="/admin"><ArrowLeft size={15} />返回收件箱</Link>
       <header className="page-head">
         <div>
-          <Link className="small muted" href="/admin">← 返回收件箱</Link>
           <h1>{sub.task_title || (isPriority ? "LDC 加急提交" : "链接提交")}</h1>
           <p>{channel(String(sub.kind))} · {fmtDate(sub.created_at as string)}</p>
         </div>

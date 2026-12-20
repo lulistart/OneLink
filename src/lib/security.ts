@@ -17,8 +17,11 @@ export function encrypt(text: string) {
   return [iv, cipher.getAuthTag(), body].map(b => b.toString("base64url")).join(".");
 }
 export function decrypt(text: string) {
-  const [iv, tag, body] = text.split(".").map(v => Buffer.from(v, "base64url"));
-  const cipher = createDecipheriv("aes-256-gcm", key("LINK_ENCRYPTION_KEY"), iv);
+  const parts = text.split(".");
+  if (parts.length !== 3) throw new BusinessError("密文格式无效", 500);
+  const [iv, tag, body] = parts.map(v => Buffer.from(v, "base64url"));
+  if (iv.length !== 12 || tag.length !== 16) throw new BusinessError("密文校验参数无效", 500);
+  const cipher = createDecipheriv("aes-256-gcm", key("LINK_ENCRYPTION_KEY"), iv, { authTagLength: 16 });
   cipher.setAuthTag(tag);
   return Buffer.concat([cipher.update(body), cipher.final()]).toString("utf8");
 }
@@ -79,10 +82,10 @@ export function drawWinners(seed: string, taskId: string, candidates: string[], 
   })).sort((a, b) => a.score.localeCompare(b.score) || a.code.localeCompare(b.code)).slice(0, count).map(v => v.code);
 }
 export function cents(value: string) {
-  if (!/^(0|[1-9]\d{0,7})(\.\d{1,2})?$/.test(value)) throw new Error("请输入有效的 LDC 金额，最多两位小数");
+  if (!/^(0|[1-9]\d{0,7})(\.\d{1,2})?$/.test(value)) throw new BusinessError("请输入有效的 LDC 金额，最多两位小数", 400);
   const [whole, decimal = ""] = value.split(".");
   const result = Number(whole) * 100 + Number(decimal.padEnd(2, "0"));
-  if (result <= 0) throw new Error("金额必须大于 0");
+  if (result <= 0) throw new BusinessError("金额必须大于 0", 400);
   return result;
 }
 export const amount = (value: number) => (value / 100).toFixed(2);

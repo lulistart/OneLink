@@ -47,6 +47,11 @@ services:
       NODE_ENV: production
       BACKUP_DIR: /app/backups
     command: ["npm", "run", "worker"]
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"const {Pool}=require('pg');const p=new Pool({connectionString:process.env.DATABASE_URL});p.query(\\\"SELECT 1 FROM worker_heartbeats WHERE worker_name='primary' AND last_seen_at > now()-interval '45 seconds'\\\").then(r=>p.end().then(()=>process.exit(r.rowCount?0:1))).catch(()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     volumes:
       - backups:/app/backups
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { session } from "@/lib/auth";
+import { isUuid, session } from "@/lib/auth";
 import { readSettings, readTask } from "@/lib/data";
 import { fmtDate, submissionLabel, taskKind } from "@/lib/format";
 import { linkStatus, taskAvailability } from "@/lib/workflow";
@@ -13,6 +13,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const { user, csrf } = await session();
   if (!user && !(await readSettings()).guest_preview) redirect(`/login?returnTo=/tasks/${id}`);
+  if (!isUuid(id)) notFound();
   const data = await readTask(id, user);
   if (!data) notFound();
   const { task, own, draw } = data;

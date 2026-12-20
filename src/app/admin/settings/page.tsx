@@ -1,4 +1,5 @@
-import { session } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { isActiveOwner, isActiveStaff, session } from "@/lib/auth";
 import { readSettings } from "@/lib/data";
 import { appUrl, demoMode, oauthConfigured, paymentConfigured } from "@/lib/env";
 import { money } from "@/lib/format";
@@ -8,10 +9,24 @@ import { ActionForm } from "@/components/ActionForm";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "站点设置" };
 
+function previousConfigVersions(): string {
+  try {
+    const parsed = JSON.parse(process.env.LDC_PREVIOUS_CONFIGS || "{}");
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return Object.keys(parsed).join("、") || "无";
+    }
+    return "格式无效";
+  } catch {
+    return "格式无效";
+  }
+}
+
 export default async function AdminSettingsPage() {
   const { user, csrf } = await session();
+  if (!user) redirect("/login?returnTo=/admin/settings");
+  if (!isActiveStaff(user)) redirect("/");
   const settings = await readSettings();
-  const owner = user?.role === "OWNER";
+  const owner = isActiveOwner(user);
   const keysConfigured = !!(process.env.LINK_ENCRYPTION_KEY && process.env.LINK_FINGERPRINT_KEY);
   return (
     <div className="stack">
@@ -60,7 +75,7 @@ export default async function AdminSettingsPage() {
             ["Linux DO Connect", oauthConfigured() ? <Badge key="o" label="已配置" tone="ok" /> : <Badge key="o" label="未配置" tone="warn" />],
             ["LDC 商户", paymentConfigured() ? <Badge key="p" label="已配置" tone="ok" /> : <Badge key="p" label="未配置（加急不开放）" tone="warn" />],
             ["商户配置版本", process.env.LDC_CONFIG_VERSION || "v1"],
-            ["历史商户版本", Object.keys(JSON.parse(process.env.LDC_PREVIOUS_CONFIGS || "{}")).join("、") || "无"],
+            ["历史商户版本", previousConfigVersions()],
             ["链接加密/指纹密钥", keysConfigured ? <Badge key="k" label="已配置" tone="ok" /> : <Badge key="k" label="缺失" tone="danger" />],
             ["演示登录", demoMode() ? <Badge key="d" label="已开启（仅本机）" tone="warn" /> : <Badge key="d" label="关闭" tone="ok" />],
             ["退款时限", `${settings.refund_hours} 小时（付款后未受理可申请）`],

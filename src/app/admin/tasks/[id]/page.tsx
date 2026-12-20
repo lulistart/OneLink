@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { session } from "@/lib/auth";
+import { ArrowLeft } from "lucide-react";
+import { isActiveStaff, isUuid, session } from "@/lib/auth";
 import { readTaskForStaff, staffSubmissions, taskSubmissionStats } from "@/lib/data";
 import { fmtDate, taskKind, taskLabel } from "@/lib/format";
 import { Badge, Card, KeyValue, Notice, Progress, Stat } from "@/components/ui";
@@ -13,7 +14,8 @@ export default async function AdminTaskDetail({ params }: { params: Promise<{ id
   const { id } = await params;
   const { user, csrf } = await session();
   if (!user) redirect(`/login?returnTo=/admin/tasks/${id}`);
-  if (user.banned || user.role === "USER") redirect("/");
+  if (!isActiveStaff(user)) redirect("/");
+  if (!isUuid(id)) notFound();
   const task = await readTaskForStaff(id);
   if (!task) notFound();
   const [rows, stats] = await Promise.all([
@@ -26,9 +28,9 @@ export default async function AdminTaskDetail({ params }: { params: Promise<{ id
 
   return (
     <div className="stack">
+      <Link className="back-link" href="/admin/tasks"><ArrowLeft size={15} />返回任务列表</Link>
       <header className="page-head">
         <div>
-          <Link className="small muted" href="/admin/tasks">← 返回任务列表</Link>
           <h1>{task.title}</h1>
           <p>
             {taskKind(task.kind)} · 上限 {task.capacity} 人

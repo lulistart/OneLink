@@ -8,6 +8,20 @@ export class BusinessError extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: string): boolean {
+  return UUID_RE.test(value);
+}
+
+export function isActiveStaff(user: User | null | undefined): boolean {
+  return Boolean(user && !user.banned && user.role !== "USER");
+}
+
+export function isActiveOwner(user: User | null | undefined): boolean {
+  return Boolean(user && !user.banned && user.role === "OWNER");
+}
+
 export function requireUser(user: User | null): asserts user is User {
   if (!user) throw new BusinessError("请先使用 Linux DO 登录", 401);
 }

@@ -64,7 +64,13 @@ async function markPaymentReview(db: DB, order: Record<string, any>, reason: str
   await query(`UPDATE orders SET status=CASE WHEN status IN ('PENDING','REVIEW','CLOSED') THEN 'REVIEW' ELSE status END,
       updated_at=now() WHERE id=$1`, [order.id], db);
   await staffNotify(db, "支付异常待核实", `${order.order_no}：${reason}`, order.submission_id, `payment-review:${order.id}`, true);
-  await audit(db, null, "PAYMENT_REVIEW", order.id, { reason });
+  const [last] = await query(
+    `SELECT detail->>'reason' AS reason FROM audit WHERE action='PAYMENT_REVIEW' AND target_id=$1 ORDER BY created_at DESC LIMIT 1`,
+    [String(order.id)], db
+  );
+  if (last?.reason !== reason) {
+    await audit(db, null, "PAYMENT_REVIEW", order.id, { reason });
+  }
 }
 
 async function markDistributionReview(
@@ -158,8 +164,8 @@ export async function confirmPayment(payload: {
     const { order, submission } = context;
 
     if (["PAID", "REFUND_PENDING", "REFUND_REVIEW", "REFUNDED"].includes(order.status)) return "ALREADY";
-    if (payload.pid && order.merchant_id && payload.pid !== order.merchant_id) {
-      await markPaymentReview(db, order, "回调商户号与本单商户不一致"); return "REVIEW";
+    if (order.merchant_id && (!payload.pid || payload.pid !== order.merchant_id)) {
+      await markPaymentReview(db, order, "回调商户号缺失或与本单商户不一致"); return "REVIEW";
     }
     if (payload.amountCents === null || payload.amountCents !== order.amount_cents) {
       const received = payload.amountCents === null ? "格式无效" : `${payload.amountCents} 分`;
@@ -254,6 +260,7 @@ function clientCredentials() {
 
 /** 分账调用采用 at-most-once：先提交 SENDING，再发网络请求；任何模糊结果都转人工核对。 */
 export async function runDistribution(distributionId: string): Promise<"SUCCEEDED" | "REVIEW" | "SKIP"> {
+  const credentials = clientCredentials();
   const start = await transaction(async db => {
     const context = await lockDistribution(db, distributionId);
     if (!context) return null;
@@ -265,8 +272,7 @@ export async function runDistribution(distributionId: string): Promise<"SUCCEEDE
       return null;
     }
     if (order.cancel_requested) {
-      await query(`UPDATE ldc_distributions SET status='CANCELED',completed_at=now(),updated_at=now()
-        WHERE id=$1 AND status='PENDING'`, [distribution.id], db);
+      await queueRefund(db, order.id, null, "订单已申请取消，已停止分账并按原路发起全额退款");
       return null;
     }
     if (submission.status !== "UNQUEUED" || !submission.active) {
@@ -288,7 +294,7 @@ export async function runDistribution(distributionId: string): Promise<"SUCCEEDE
     result = await distributeGateway({
       recipientId: start.recipientId, username: start.username,
       amountCents: start.amountCents, requestNo: start.requestNo
-    }, clientCredentials());
+    }, credentials);
   } catch (error) {
     result = { state: "UNKNOWN", requestNo: start.requestNo };
   }
@@ -380,6 +386,7 @@ export async function runRefund(refundId: string, expectedJobKey: string): Promi
         `refund-manual:${refund.id}`, true);
       return null;
     }
+    const merchantConfig = merchant(order.config_version);
     await query(`UPDATE refund_attempts SET status='SENDING',started_at=now(),updated_at=now()
       WHERE id=$1 AND status='PENDING'`, [attempt.id], db);
     await query(`UPDATE refunds SET status='SENDING',started_at=now(),review_stage=NULL,last_error='',updated_at=now()
@@ -387,7 +394,7 @@ export async function runRefund(refundId: string, expectedJobKey: string): Promi
     return {
       attemptId: String(attempt.id), attemptNo: Number(attempt.attempt_no), jobKey: String(attempt.job_key),
       orderId: order.id, orderNo: order.order_no, amountCents: order.amount_cents,
-      configVersion: order.config_version, tradeNo: order.gateway_trade_no,
+      merchantConfig, tradeNo: order.gateway_trade_no,
       submissionId: submission.id, userId: order.user_id
     };
   });
@@ -395,7 +402,7 @@ export async function runRefund(refundId: string, expectedJobKey: string): Promi
 
   let succeeded = false;
   try {
-    succeeded = await refundGateway(start.tradeNo, start.amountCents, merchant(start.configVersion), start.orderNo);
+    succeeded = await refundGateway(start.tradeNo, start.amountCents, start.merchantConfig, start.orderNo);
   } catch {
     succeeded = false;
   }

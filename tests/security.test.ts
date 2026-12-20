@@ -173,3 +173,24 @@ test("LDC checkout action：使用当前站点的相对路径", async () => {
   const { checkout } = await import("../src/lib/gateway");
   assert.equal(checkout("4d0ec655-ee3f-42b8-95ca-05ae7cd52123"), "/api/orders/4d0ec655-ee3f-42b8-95ca-05ae7cd52123/checkout");
 });
+
+test("加解密与权限辅助：校验 GCM IV/Tag 长度、金额返回 BusinessError 400、封禁管理员无权限", async () => {
+  const { encrypt, decrypt, cents } = await import("../src/lib/security");
+  const { BusinessError, isActiveOwner, isActiveStaff, isUuid } = await import("../src/lib/authz");
+  const cipher = encrypt("https://example.com/secret?k=1");
+  assert.equal(decrypt(cipher), "https://example.com/secret?k=1");
+  const [iv, tag, body] = cipher.split(".");
+  assert.throws(() => decrypt(`${iv}.${tag.slice(0, 8)}.${body}`), BusinessError);
+  assert.throws(() => decrypt("invalid"), BusinessError);
+  assert.throws(() => cents("-1"), (err: unknown) => err instanceof BusinessError && err.status === 400);
+
+  const bannedOwner = {
+    id: "00000000-0000-4000-8000-000000000001", linuxdo_id: "1", username: "a", name: "a",
+    avatar: "", trust_level: 3, role: "OWNER" as const, banned: true
+  };
+  assert.equal(isActiveStaff(bannedOwner), false);
+  assert.equal(isActiveOwner(bannedOwner), false);
+  assert.equal(isActiveOwner({ ...bannedOwner, banned: false }), true);
+  assert.equal(isUuid("4d0ec655-ee3f-42b8-95ca-05ae7cd52123"), true);
+  assert.equal(isUuid("not-a-uuid"), false);
+});

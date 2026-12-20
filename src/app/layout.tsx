@@ -3,12 +3,14 @@ import Link from "next/link";
 import Image from "next/image";
 import "./globals.css";
 import { session } from "@/lib/auth";
-import { counters, readSettings } from "@/lib/data";
+import { readSettings, unreadNotificationCount } from "@/lib/data";
 import { demoMode } from "@/lib/env";
 import { Nav, SignOutButton, type NavItem } from "@/components/Nav";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 export const dynamic = "force-dynamic";
+
+const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem("app-shell-theme");var t=s==="dark"||s==="light"?s:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;}catch(e){}})();`;
 
 export async function generateMetadata(): Promise<Metadata> {
   try {
@@ -24,23 +26,38 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { user } = await session();
-  const settings = await readSettings().catch(() => null);
-  const stats = await counters(user).catch(() => ({} as Record<string, number>));
-  const staff = user && user.role !== "USER";
-  const items: NavItem[] = !user || staff ? [] : [
-      { href: "/mine", label: "我的提交" },
-      { href: "/orders", label: "我的订单" },
-      { href: "/notifications", label: "通知", badge: stats.unread || 0 }
-  ];
+  const { user, csrf } = await session();
+  const [settings, unread] = await Promise.all([
+    readSettings().catch(() => null),
+    user ? unreadNotificationCount(user.id).catch(() => 0) : Promise.resolve(0)
+  ]);
+  const staff = !!user && user.role !== "USER" && !user.banned;
+  const items: NavItem[] = !user
+    ? [{ href: "/", label: "任务广场" }]
+    : staff
+      ? [
+          { href: "/admin", label: "管理后台" },
+          { href: "/", label: "任务广场" },
+          { href: "/mine", label: "我的提交" },
+          { href: "/notifications", label: "通知", badge: unread }
+        ]
+      : [
+          { href: "/", label: "任务广场" },
+          { href: "/mine", label: "我的提交" },
+          { href: "/orders", label: "我的订单" },
+          { href: "/notifications", label: "通知", badge: unread }
+        ];
   return (
     <html lang="zh-CN" data-scroll-behavior="smooth" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body suppressHydrationWarning>
         <div className="shell">
           <header className="topbar">
             <div className="topbar-inner">
               <Link href={staff ? "/admin" : "/"} className="brand">
-                <span className="logo"><Image src="/icon.svg" alt="" width={28} height={28} unoptimized preload /></span>
+                <span className="logo"><Image src="/icon.svg" alt="" width={24} height={24} unoptimized preload /></span>
                 {settings?.site_name || "OneLink"}
               </Link>
               <Nav items={items} />
@@ -57,7 +74,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                         <span className="role-tag"> · {user.role === "OWNER" ? "站长" : user.role === "OPERATOR" ? "处理员" : `TL${user.trust_level}`}</span>
                       </span>
                     </Link>
-                    <SignOutButton />
+                    <SignOutButton csrf={csrf} />
                   </>
                 ) : (
                   <a className="button button-primary button-sm" href={demoMode() ? "/login" : "/api/auth/login"}>Linux DO 登录</a>

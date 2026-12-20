@@ -11,7 +11,7 @@ function paymentStatusMessage(status: unknown) {
   return "支付状态暂未确认，稍后可再次查询。";
 }
 
-export function QueryOrderButton({ orderId, compact = true }: { orderId: string; compact?: boolean }) {
+export function QueryOrderButton({ orderId, csrf, compact = true }: { orderId: string; csrf: string; compact?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -20,7 +20,10 @@ export function QueryOrderButton({ orderId, compact = true }: { orderId: string;
       <button type="button" className={`button button-ghost ${compact ? "button-sm" : ""}`.trim()} disabled={busy} onClick={async () => {
         setBusy(true); setMessage("");
         try {
-          const response = await fetch(`/api/orders/${orderId}/query`, { method: "POST" });
+          const response = await fetch(`/api/orders/${orderId}/query`, {
+            method: "POST",
+            headers: { "x-csrf-token": csrf }
+          });
           const data = await response.json().catch(() => ({}));
           setMessage(response.ok ? paymentStatusMessage(data.status) : (data.error || "查单失败"));
           router.refresh();

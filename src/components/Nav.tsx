@@ -12,20 +12,22 @@ export function Nav({ items }: { items: NavItem[] }) {
   return (
     <nav className="nav">
       {items.map(item => (
-        <Link key={item.href} href={item.href} className={active(item.href) ? "active" : undefined}>
+        <Link key={item.href} href={item.href} aria-current={active(item.href) ? "page" : undefined} className={active(item.href) ? "active" : undefined}>
           {item.label}
-          {item.badge ? <span className="badge badge-accent" style={{ marginLeft: 6 }}>{item.badge}</span> : null}
+          {item.badge ? <span className="badge badge-accent">{item.badge}</span> : null}
         </Link>
       ))}
     </nav>
   );
 }
 
-export function SignOutButton() {
+export function SignOutButton({ csrf }: { csrf: string }) {
   return (
     <button type="button" className="button button-ghost button-sm" onClick={async () => {
       await fetch("/api/auth/session", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "logout" })
+        method: "POST",
+        headers: { "content-type": "application/json", "x-csrf-token": csrf },
+        body: JSON.stringify({ mode: "logout" })
       });
       location.href = "/";
     }}>退出</button>

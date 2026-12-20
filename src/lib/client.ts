@@ -19,8 +19,12 @@ export async function readLink(submissionId: string) {
   return data.link as string;
 }
 
-export async function signOut() {
-  await fetch("/api/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "logout" }) });
+export async function signOut(csrf = "") {
+  await fetch("/api/auth/session", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(csrf ? { "x-csrf-token": csrf } : {}) },
+    body: JSON.stringify({ mode: "logout" })
+  });
   location.href = "/";
 }
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { session } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { isActiveOwner, isActiveStaff, session } from "@/lib/auth";
 import { auditLog, privacyQueue, staffUsers } from "@/lib/data";
 import { fmtDate } from "@/lib/format";
 import { Badge, Card, Empty, Notice } from "@/components/ui";
@@ -10,6 +11,8 @@ export const metadata = { title: "用户与审计" };
 
 export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; page?: string | string[] }> }) {
   const { user, csrf } = await session();
+  if (!user) redirect("/login?returnTo=/admin/users");
+  if (!isActiveStaff(user)) redirect("/");
   const params = await searchParams;
   const queryText = (typeof params.q === "string" ? params.q : "").trim().slice(0, 100);
   const requestedPage = typeof params.page === "string" ? Math.max(1, Math.trunc(Number(params.page) || 1)) : 1;
@@ -17,7 +20,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
     staffUsers({ query: queryText, page: requestedPage, pageSize: 25 }), privacyQueue(), auditLog()
   ]);
   const { rows, total, page, pageSize, totalPages } = users;
-  const owner = user?.role === "OWNER";
+  const owner = isActiveOwner(user);
   const firstUser = total ? (page - 1) * pageSize + 1 : 0;
   const lastUser = Math.min(page * pageSize, total);
   function pageUrl(nextPage: number) {

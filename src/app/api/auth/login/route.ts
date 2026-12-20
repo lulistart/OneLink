@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { beginOAuth, BusinessError } from "@/lib/auth";
+import { beginOAuth, BusinessError, clientIp, rateLimit } from "@/lib/auth";
 import { appUrl } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const returnTo = new URL(request.url).searchParams.get("returnTo") || "/";
   try {
+    await rateLimit(`oauth-login:${clientIp(request)}`, 30, 60);
     return NextResponse.redirect(await beginOAuth(returnTo));
   } catch (error) {
     const target = new URL("/login", appUrl());

@@ -40,7 +40,7 @@ function Invoke-Json($method, $uri, $session, $bytes = $null, [hashtable]$header
 
 function Post-Json($path, $body, $session) {
   $payload = $body | ConvertTo-Json -Depth 12 -Compress
-  return Invoke-Json "Post" "$BaseUrl$path" $session ([Text.Encoding]::UTF8.GetBytes($payload))
+  return Invoke-Json "Post" "$BaseUrl$path" $session ([Text.Encoding]::UTF8.GetBytes($payload)) @{ "Origin" = $BaseUrl }
 }
 
 function Get-Bootstrap($session) { return Invoke-Json "Get" "$BaseUrl/api/bootstrap" $session }

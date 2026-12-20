@@ -555,7 +555,14 @@ test("支付通知：无效签名不改状态，已验签的金额或交易号�
   const invalidResponse = await modules.notify.GET(
     new Request(`http://localhost:3108/api/payments/notify?${invalidParams}`));
   assert.equal(invalidResponse.status, 400);
-  assert.equal(await invalidResponse.text(), "bad sign");
+  assert.equal(await invalidResponse.text(), "invalid notification");
+  const unknownParams = new URLSearchParams({
+    ...invalidFields, out_trade_no: "OL-NON-EXISTENT-99999", sign: "0".repeat(32), sign_type: "MD5"
+  });
+  const unknownResponse = await modules.notify.GET(
+    new Request(`http://localhost:3108/api/payments/notify?${unknownParams}`));
+  assert.equal(unknownResponse.status, 400);
+  assert.equal(await unknownResponse.text(), "invalid notification", "未知订单与无效签名返回统一响应，防止枚举订单号");
   const { rows: unchanged } = await modules.db.pool.query(
     "SELECT status,gateway_trade_no,paid_at FROM orders WHERE id=$1", [invalidSignature.orderId]);
   assert.equal(unchanged[0].status, "PENDING");
@@ -1094,4 +1101,69 @@ test("暂停与取消分别阻止新提交，取消会通知已参与用户", as
   assert.equal(rows[0].status, "CANCELED");
   const { rows: notes } = await modules.db.pool.query("SELECT count(*)::int AS n FROM notifications WHERE user_id=$1 AND title='任务已取消'", [user.id]);
   assert.equal(notes[0].n, 1);
+});
+
+test("安全与状态机修复：被封禁站长不能操作他人订单；cancelOrder 不落入退款；早申退款不致订单孤岛", async () => {
+  const owner = await makeUser("OWNER");
+  const bannedOwner = { ...(await makeUser("OWNER")), banned: true };
+  await modules.db.pool.query("UPDATE users SET banned=true WHERE id=$1", [bannedOwner.id]);
+  const user = await makeUser();
+
+  const order = await createPriorityOrder(user, 81, 500, "h1-h2");
+  await assert.rejects(
+    modules.svc.execute(bannedOwner, "cancelOrder", { id: order.orderId }, idem()),
+    /没有权限/
+  );
+  await confirmPriorityPayment(order, "TRADE-H1-H2");
+  await assert.rejects(
+    modules.svc.execute(bannedOwner, "refundRequest", { id: order.orderId, body: "越权退款" }, idem()),
+    /没有权限/
+  );
+  // cancelOrder on PAID order must be rejected (409), never fall through into refundRequest.
+  await assert.rejects(
+    modules.svc.execute(user, "cancelOrder", { id: order.orderId }, idem()),
+    /只有未确认付款的订单可以取消/
+  );
+  // Early refundRequest before distribution must NOT set cancel_requested or orphan the order.
+  await modules.svc.execute(user, "refundRequest", { id: order.orderId, body: "提前申请退款复核" }, idem());
+  const { rows: orderCheck } = await modules.db.pool.query("SELECT cancel_requested FROM orders WHERE id=$1", [order.orderId]);
+  assert.equal(orderCheck[0].cancel_requested, false, "提前退款申请不置位 cancel_requested");
+  await completeDistribution(order, "DIST-H1-H2");
+  const { rows: subCheck } = await modules.db.pool.query("SELECT status FROM submissions WHERE id=$1", [order.id]);
+  assert.equal(subCheck[0].status, "QUEUED", "分账成功后仍正常进入优先队列，不会变成孤岛");
+
+  // If cancel_requested IS true while distribution is PENDING, runDistribution queues a refund instead of orphaning.
+  const order2 = await createPriorityOrder(user, 82, 500, "orphan-guard");
+  await confirmPriorityPayment(order2, "TRADE-ORPHAN");
+  await modules.db.pool.query("UPDATE orders SET cancel_requested=true WHERE id=$1", [order2.orderId]);
+  const { rows: dist2 } = await modules.db.pool.query("SELECT id FROM ldc_distributions WHERE order_id=$1", [order2.orderId]);
+  assert.equal(await modules.pay.runDistribution(dist2[0].id), "SKIP");
+  const { rows: order2After } = await modules.db.pool.query("SELECT status FROM orders WHERE id=$1", [order2.orderId]);
+  assert.equal(order2After[0].status, "REFUND_PENDING", "PENDING 分账遇到 cancel_requested 应转入原路退款");
+});
+
+test("业务逻辑修复：supplement 保留原始备注、correct 拒绝撤回记录、staffUsers 正确匹配下划线", async () => {
+  const owner = await makeUser("OWNER");
+  const user = await makeUser();
+  const { staffUsers } = await import("../src/lib/data");
+  await modules.db.pool.query("UPDATE users SET username='linux_do_tester' WHERE id=$1", [user.id]);
+  const found = await staffUsers({ query: "linux_do" });
+  assert.equal(found.rows.some(r => r.id === user.id), true, "含下划线的用户名应可被精确搜出");
+
+  const taskId = await makeTask(owner, { capacity: 5 });
+  const sub = await modules.svc.execute(user, "submit", { taskId, link: link(83), note: "原始重要备注" }, idem());
+  await modules.svc.execute(owner, "claim", { id: sub.id }, idem());
+  await modules.svc.execute(owner, "result", { id: sub.id, status: "NEEDS_INPUT", body: "请补充说明" }, idem());
+  await modules.svc.execute(user, "supplement", { id: sub.id, body: "补充回复内容" }, idem());
+  const { rows: afterSup } = await modules.db.pool.query("SELECT note,status FROM submissions WHERE id=$1", [sub.id]);
+  assert.equal(afterSup[0].note, "原始重要备注", "supplement 不应覆盖用户原始提交备注");
+  assert.equal(afterSup[0].status, "PROCESSING");
+
+  const task2 = await makeTask(owner, { capacity: 5 });
+  const withdrawn = await modules.svc.execute(user, "submit", { taskId: task2, link: link(84), note: "" }, idem());
+  await modules.svc.execute(user, "withdraw", { id: withdrawn.id }, idem());
+  await assert.rejects(
+    modules.svc.execute(owner, "correct", { id: withdrawn.id, status: "SUCCEEDED", body: "强行改写" }, idem()),
+    /仅已登记处理结果的记录可更正/
+  );
 });

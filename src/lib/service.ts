@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { query, transaction, type DB } from "./db";
-import { requireUser, requireCanSubmit, requireStaff, requireOwner, BusinessError } from "./authz";
+import { isActiveOwner, isActiveStaff, requireUser, requireCanSubmit, requireStaff, requireOwner, BusinessError } from "./authz";
 import { canEditLink } from "./workflow";
 import { encrypt, decrypt, sha256, token, validateLink, normalizeDomainEntry, drawWinners, cents } from "./security";
 import { paymentConfigured } from "./env";
-import { checkout, merchant, queryGateway } from "./gateway";
+import { checkout, checkoutFields, merchant, queryGateway } from "./gateway";
 import { audit, notify, staffNotify, event } from "./events";
 import { queueRefund, queueRefundAttempt } from "./payments";
 import type { User } from "./types";
@@ -38,7 +38,7 @@ async function taskAvailable(db: DB, taskId: string, user: User) {
 async function submissionFor(db: DB, submissionId: string, user: User, lock = true) {
   const [sub] = await query(`SELECT * FROM submissions WHERE id=$1 ${lock ? "FOR UPDATE" : ""}`, [submissionId], db);
   if (!sub) fail("记录不存在", 404);
-  if (sub.user_id !== user.id && user.role === "USER") fail("没有权限访问此记录", 403);
+  if (sub.user_id !== user.id && !isActiveStaff(user)) fail("没有权限访问此记录", 403);
   return sub;
 }
 async function lockSubmissionTask(db: DB, submissionId: string) {
@@ -212,10 +212,12 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
     if (settings.price_cents !== data.expectedPrice) fail("加急价格已更新，请刷新页面后重新确认", 409);
     const config = merchant();
     const link = validateLink(data.link, settings.domains);
+    const orderNo = `OL${Date.now()}${token(6).toUpperCase()}`;
+    // Validate callback URLs (including <= 100 char limit) before creating order and consuming capacity.
+    checkoutFields(orderNo, settings.price_cents, config);
     const [sub] = await query(`INSERT INTO submissions(user_id,kind,status,entry_code,link_cipher,fingerprint,host,note)
       VALUES($1,'PRIORITY','UNQUEUED',$2,$3,$4,$5,$6) RETURNING id`,
     [user.id, token(6).toUpperCase(), encrypt(link.raw), link.fingerprint, link.host, data.note], db);
-    const orderNo = `OL${Date.now()}${token(6).toUpperCase()}`;
     const [order] = await query(`INSERT INTO orders(order_no,user_id,submission_id,amount_cents,config_version,merchant_id,checkout_url)
       VALUES($1,$2,$3,$4,$5,$6,NULL) RETURNING id`, [orderNo, user.id, sub.id, settings.price_cents, process.env.LDC_CONFIG_VERSION || "v1", config.pid], db);
     const url = checkout(order.id);
@@ -249,10 +251,11 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
       if (action === "supplement" && sub.status !== "NEEDS_INPUT") fail("当前没有待补充请求", 409);
       const [settings] = await query("SELECT domains FROM settings WHERE id=1", [], db);
       const link = data.link ? validateLink(data.link, task?.domains || settings.domains) : null;
-      await event(db, sub.id, user.id, "VERSION", "修改前版本", true, sub.link_cipher);
+      if (link) await event(db, sub.id, user.id, "VERSION", "修改前版本", true, sub.link_cipher);
       await query(`UPDATE submissions SET link_cipher=coalesce($2,link_cipher),fingerprint=coalesce($3,fingerprint),
-        host=coalesce($4,host),note=$5,status=CASE WHEN $6 THEN 'PROCESSING' ELSE status END,updated_at=now() WHERE id=$1`,
-      [sub.id, link ? encrypt(link.raw) : null, link?.fingerprint, link?.host, data.body, action === "supplement"], db);
+        host=coalesce($4,host),note=CASE WHEN $7 THEN $5 ELSE note END,
+        status=CASE WHEN $6 THEN 'PROCESSING' ELSE status END,updated_at=now() WHERE id=$1`,
+      [sub.id, link ? encrypt(link.raw) : null, link?.fingerprint, link?.host, data.body, action === "supplement", action === "edit"], db);
       await event(db, sub.id, user.id, action === "supplement" ? "SUPPLEMENT" : "EDITED", data.body || "已更新链接");
       if (sub.assigned_to) await notify(db, sub.assigned_to, "用户已补充信息", data.body, sub.id, `supplement:${token(8)}`);
       return { id: sub.id, message: "信息已更新" };
@@ -282,7 +285,9 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
       if (data.confirmed) {
         await query(`UPDATE ldc_distributions SET status='SUCCEEDED',resolution_note=$2,completed_at=now(),last_error='',updated_at=now()
           WHERE id=$1`, [distribution.id, data.body], db);
-        if (order.status === "PAID") {
+        if (order.status === "PAID" && order.cancel_requested) {
+          await queueRefund(db, order.id, user.id, "订单已申请取消，LDC 分账到账后转入退款核对流程");
+        } else if (order.status === "PAID") {
           if (sub.status !== "UNQUEUED" || !sub.active) fail("提交状态与待入队转账不匹配，请人工核对", 409);
           await query("UPDATE submissions SET status='QUEUED',queued_at=coalesce(queued_at,now()),active=true,updated_at=now() WHERE id=$1", [sub.id], db);
           await event(db, sub.id, user.id, "DISTRIBUTED_MANUAL", "站长核实 LDC 已转入管理员账户，记录进入优先队列");
@@ -323,7 +328,7 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
     }
     if (action === "correct") {
       requireOwner(user);
-      if (!terminal.includes(sub.status) || !data.body || !["SUCCEEDED", "FAILED"].includes(data.status || "")) fail("请选择更正结果并填写理由");
+      if (!["SUCCEEDED", "FAILED"].includes(sub.status) || !data.body || !["SUCCEEDED", "FAILED"].includes(data.status || "")) fail("仅已登记处理结果的记录可更正，请选择更正结果并填写理由");
       if (sub.kind === "PRIORITY") {
         const [order] = await query(`SELECT o.status, r.id AS refund_id FROM orders o
           LEFT JOIN refunds r ON r.order_id=o.id WHERE o.submission_id=$1 FOR UPDATE OF o`, [sub.id], db);
@@ -401,13 +406,35 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
       const winners = drawWinners(seed, task.id, codes, Math.min(codes.length, task.winners_count));
       await query("INSERT INTO draws(task_id,seed,seed_commit,candidates,snapshot_hash,winners,actor_id) VALUES($1,$2,$3,$4,$5,$6,$7)",
         [task.id, seed, task.seed_commit, JSON.stringify(codes), snapshot.snapshot_hash, JSON.stringify(winners), user.id], db);
-      for (const sub of await query("SELECT id,user_id,entry_code FROM submissions WHERE task_id=$1 AND entry_status='ACTIVE' FOR UPDATE", [task.id], db)) {
-        const won = winners.includes(sub.entry_code);
-        await query(`UPDATE submissions SET entry_status=$2,status=$3,active=$4,queued_at=CASE WHEN $4 THEN now() ELSE NULL END,
-          completed_at=CASE WHEN $4 THEN NULL ELSE now() END,updated_at=now() WHERE id=$1`,
-        [sub.id, won ? "WINNER" : "NOT_SELECTED", won ? "QUEUED" : "NOT_SELECTED", won], db);
-        await event(db, sub.id, user.id, won ? "WINNER" : "NOT_SELECTED", won ? "已中签，获得免费处理名额" : "本次未中签，感谢参与");
-        await notify(db, sub.user_id, won ? "恭喜，你已中签" : "抽签结果已公布", won ? "你的链接已进入处理队列" : "本次未中签，欢迎参加下次征集", sub.id, `draw:${task.id}`);
+      const winnerSet = new Set(winners);
+      const activeSubs = await query("SELECT id,user_id,entry_code FROM submissions WHERE task_id=$1 AND entry_status='ACTIVE' FOR UPDATE", [task.id], db);
+      if (activeSubs.length) {
+        const subIds = activeSubs.map(sub => String(sub.id));
+        const userIds = activeSubs.map(sub => String(sub.user_id));
+        const wonFlags = activeSubs.map(sub => winnerSet.has(String(sub.entry_code)));
+        await query(`UPDATE submissions s
+          SET entry_status=CASE WHEN v.won THEN 'WINNER' ELSE 'NOT_SELECTED' END,
+              status=CASE WHEN v.won THEN 'QUEUED' ELSE 'NOT_SELECTED' END,
+              active=v.won,
+              queued_at=CASE WHEN v.won THEN now() ELSE NULL END,
+              completed_at=CASE WHEN v.won THEN NULL ELSE now() END,
+              updated_at=now()
+          FROM unnest($1::uuid[], $2::boolean[]) AS v(id, won)
+          WHERE s.id=v.id`, [subIds, wonFlags], db);
+        await query(`INSERT INTO submission_events(submission_id,actor_id,kind,body,internal)
+          SELECT v.id, $3,
+            CASE WHEN v.won THEN 'WINNER' ELSE 'NOT_SELECTED' END,
+            CASE WHEN v.won THEN '已中签，获得免费处理名额' ELSE '本次未中签，感谢参与' END,
+            false
+          FROM unnest($1::uuid[], $2::boolean[]) AS v(id, won)`, [subIds, wonFlags, user.id], db);
+        await query(`INSERT INTO notifications(user_id,title,body,reference_id,event_key)
+          SELECT v.user_id,
+            CASE WHEN v.won THEN '恭喜，你已中签' ELSE '抽签结果已公布' END,
+            CASE WHEN v.won THEN '你的链接已进入处理队列' ELSE '本次未中签，欢迎参加下次征集' END,
+            v.sub_id,
+            $4
+          FROM unnest($1::uuid[], $2::uuid[], $3::boolean[]) AS v(sub_id, user_id, won)
+          ON CONFLICT DO NOTHING`, [subIds, userIds, wonFlags, `draw:${task.id}`], db);
       }
       if (!codes.length) await query("UPDATE tasks SET state='CANCELED',cancel_reason='无有效参与者' WHERE id=$1", [task.id], db);
       return { id: task.id, message: `开奖完成，共 ${winners.length} 位用户中签` };
@@ -423,12 +450,20 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
       if (current.state !== "OPEN") fail("只有开放中的任务可以暂停");
     } else if (data.state === "CANCELED") {
       if (!data.body || ["CANCELED", "COMPLETED"].includes(current.state)) fail("请填写取消原因，已完结任务不能取消");
-      for (const sub of await query("SELECT * FROM submissions WHERE task_id=$1 FOR UPDATE", [task.id], db)) {
-        if (!terminal.includes(sub.status)) {
-          await query("UPDATE submissions SET status='CANCELED',entry_status='CANCELED',active=false,completed_at=now(),updated_at=now() WHERE id=$1", [sub.id], db);
-          await event(db, sub.id, user.id, "CANCELED", data.body);
-          await notify(db, sub.user_id, "任务已取消", data.body, sub.id, `cancel:${task.id}`);
-        }
+      const openSubs = await query(
+        "SELECT id,user_id FROM submissions WHERE task_id=$1 AND status NOT IN ('SUCCEEDED','FAILED','WITHDRAWN','CANCELED','NOT_SELECTED') FOR UPDATE",
+        [task.id], db
+      );
+      if (openSubs.length) {
+        const subIds = openSubs.map(sub => String(sub.id));
+        const userIds = openSubs.map(sub => String(sub.user_id));
+        await query("UPDATE submissions SET status='CANCELED',entry_status='CANCELED',active=false,completed_at=now(),updated_at=now() WHERE id=ANY($1::uuid[])", [subIds], db);
+        await query(`INSERT INTO submission_events(submission_id,actor_id,kind,body,internal)
+          SELECT v.id, $2, 'CANCELED', $3, false FROM unnest($1::uuid[]) AS v(id)`, [subIds, user.id, data.body], db);
+        await query(`INSERT INTO notifications(user_id,title,body,reference_id,event_key)
+          SELECT v.user_id, '任务已取消', $3, v.sub_id, $4
+          FROM unnest($1::uuid[], $2::uuid[]) AS v(sub_id, user_id)
+          ON CONFLICT DO NOTHING`, [subIds, userIds, data.body, `cancel:${task.id}`], db);
       }
     } else if (data.state === "COMPLETED") {
       if (current.state !== "CLOSED") fail("征集关闭后才能标记完成");
@@ -436,7 +471,7 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
       const [draw] = await query("SELECT task_id FROM draws WHERE task_id=$1", [task.id], db);
       if (pending.n || task.kind === "LOTTERY" && !draw) fail("仍有待处理记录或尚未开奖");
     } else fail("任务操作无效");
-    await query("UPDATE tasks SET state=$2,cancel_reason=$3 WHERE id=$1", [task.id, data.state, data.body], db);
+    await query("UPDATE tasks SET state=$2,cancel_reason=CASE WHEN $2='CANCELED' THEN $3 ELSE cancel_reason END WHERE id=$1", [task.id, data.state, data.body], db);
     return { id: task.id, message: "任务状态已更新" };
   }
   if (action === "settings") {
@@ -445,7 +480,8 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
       priorityCapacity: z.number().int().min(1).max(10000), price: z.string(), domains: z.array(z.string().trim().min(3).max(200)).min(1),
       guestPreview: z.boolean().optional() }).parse(input);
     const domains = [...new Set(data.domains.map(normalizeDomainEntry))];
-    const price = data.price === "0" || data.price === "0.00" ? 0 : cents(data.price);
+    const trimmedPrice = data.price.trim();
+    const price = /^(0|0\.0{1,2})$/.test(trimmedPrice) ? 0 : cents(trimmedPrice);
     for (const domain of domains) validateLink(`https://${domain.replace(/^\*\./, "test.")}/`, [domain]);
     if (data.priorityOpen && (!paymentConfigured() || price <= 0)) fail("请先配置 LDC 商户和有效价格，再开放加急");
     const [currentSettings] = await query("SELECT priority_open,priority_used FROM settings WHERE id=1 FOR UPDATE", [], db);
@@ -478,12 +514,14 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
     // Match the submission -> order lock order used by administrative results.
     await query("SELECT id FROM submissions WHERE id=$1 FOR UPDATE", [orderRef.submission_id], db);
     const [order] = await query("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [data.id], db);
-    if (order.user_id !== user.id && user.role !== "OWNER") fail("没有权限访问该订单", 403);
+    if (order.user_id !== user.id && !isActiveOwner(user)) fail("没有权限访问该订单", 403);
     if (action === "closeUnpaid") {
       requireOwner(user);
       if (!data.confirmed || !data.body || !["PENDING", "REVIEW"].includes(order.status)) fail("必须人工核实网关已关闭且未付款，并填写核实凭据");
       await query("UPDATE orders SET status='CLOSED',cancel_requested=true,updated_at=now() WHERE id=$1", [order.id], db);
-      await query("UPDATE submissions SET active=false,status='CANCELED',completed_at=now() WHERE id=$1", [order.submission_id], db);
+      await query("UPDATE submissions SET active=false,status='CANCELED',completed_at=now(),updated_at=now() WHERE id=$1", [order.submission_id], db);
+      await query("UPDATE ldc_distributions SET status='CANCELED',completed_at=now(),updated_at=now() WHERE order_id=$1 AND status='PENDING'", [order.id], db);
+      await query("UPDATE jobs SET done_at=now(),locked_until=NULL,last_error=NULL WHERE kind='CHECK_PAYMENT' AND reference_id=$1 AND done_at IS NULL", [order.id], db);
       await audit(db, user.id, "MANUAL_GATEWAY_CLOSURE", order.id, { evidence: data.body });
     } else if (action === "refundReady") {
       requireOwner(user);
@@ -553,22 +591,31 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
         `refund-retry:${order.id}:${nextAttempt.attemptNo}`);
       await staffNotify(db, "LDC 退款已由站长重试", `订单 ${order.order_no} 已创建第 ${nextAttempt.attemptNo} 次退款尝试`,
         order.submission_id, `refund-retry-staff:${order.id}:${nextAttempt.attemptNo}`, false);
-    } else if (["PENDING", "REVIEW"].includes(order.status) && action === "cancelOrder") {
+    } else if (action === "cancelOrder") {
+      if (!["PENDING", "REVIEW"].includes(order.status)) fail("只有未确认付款的订单可以取消", 409);
       await query("UPDATE orders SET cancel_requested=true,updated_at=now() WHERE id=$1", [order.id], db);
       await query("UPDATE submissions SET status='CANCELED',active=false,completed_at=now(),updated_at=now() WHERE id=$1", [order.submission_id], db);
       return { id: order.id, message: "请求已取消，订单仍保留核对，迟到付款将退款" };
-    } else {
-      if (order.status !== "PAID") fail("该订单当前不能申请退款");
-      if (action === "refundApprove") requireOwner(user);
+    } else if (action === "refundApprove") {
+      requireOwner(user);
+      if (order.status !== "PAID") fail("该订单当前不能发起退款", 409);
+      await queueRefund(db, order.id, user.id, data.body || "站长确认的全额退款");
+    } else if (action === "refundRequest") {
+      if (order.status !== "PAID") fail("该订单当前不能申请退款", 409);
       const [sub] = await query("SELECT * FROM submissions WHERE id=$1", [order.submission_id], db);
-      const hours = (Date.now() - new Date(order.paid_at).getTime()) / 3600000;
-      if (user.role === "OWNER" || sub.status === "QUEUED" && hours >= 24) await queueRefund(db, order.id, user.id, data.body || "付款超过 24 小时仍未受理");
-      else {
+      const [settings] = await query("SELECT refund_hours FROM settings WHERE id=1", [], db);
+      const refundHours = Math.max(1, Number(settings?.refund_hours) || 24);
+      const hours = order.paid_at ? (Date.now() - new Date(order.paid_at).getTime()) / 3600000 : 0;
+      if (isActiveOwner(user) || (sub.status === "QUEUED" && hours >= refundHours)) {
+        await queueRefund(db, order.id, user.id, data.body || `付款超过 ${refundHours} 小时仍未受理`);
+      } else {
+        if (!["UNQUEUED", "QUEUED"].includes(sub.status)) fail("该记录已进入处理或已完结，当前不能申请退款", 409);
         if (!data.body) fail("请填写退款或取消原因");
-        await query("UPDATE orders SET cancel_requested=true,updated_at=now() WHERE id=$1", [order.id], db);
         await event(db, sub.id, user.id, "REFUND_REQUEST", data.body);
         await staffNotify(db, "收到退款申请", data.body, sub.id, `refund-request:${order.id}`, true);
       }
+    } else {
+      fail("不支持的订单操作", 400);
     }
     return { id: order.id, message: "订单处理已记录" };
   }

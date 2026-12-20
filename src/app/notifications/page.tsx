@@ -14,7 +14,7 @@ export default async function NotificationsPage() {
   const rows = await notifications(user.id);
   const unread = rows.filter(row => !row.read_at).length;
   return (
-    <div className="stack">
+    <div className="narrow stack">
       <header className="page-head">
         <div>
           <h1>通知中心</h1>

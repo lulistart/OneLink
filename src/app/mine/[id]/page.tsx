@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { session } from "@/lib/auth";
+import { ArrowLeft } from "lucide-react";
+import { isActiveStaff, isUuid, session } from "@/lib/auth";
 import { readSubmission, submissionEvents } from "@/lib/data";
 import { channel, fmtDate, money, orderLabel, submissionLabel, entryLabel } from "@/lib/format";
 import { canEditLink, linkStatus } from "@/lib/workflow";
@@ -38,11 +39,11 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const { user, csrf } = await session();
   if (!user) redirect(`/login?returnTo=/mine/${id}`);
+  if (!isUuid(id)) notFound();
 
   const sub = await readSubmission(id);
-  if (!sub || (sub.user_id !== user.id && user.role === "USER")) notFound();
-
-  const staff = user.role !== "USER";
+  const staff = isActiveStaff(user);
+  if (!sub || (sub.user_id !== user.id && !staff)) notFound();
   const events = await submissionEvents(id, staff);
   const [statusText, statusTone] = submissionLabel(String(sub.status));
   const [entryText, entryTone] = entryLabel(String(sub.entry_status));
@@ -64,9 +65,9 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
   return (
     <div className="stack submission-detail">
       <AutoRefresh seconds={20} />
+      <Link className="back-link" href="/mine"><ArrowLeft size={15} />我的提交</Link>
       <header className="page-head">
         <div>
-          <Link className="small muted" href="/mine">← 我的提交</Link>
           <h1>{sub.task_title || (isPriority ? "LDC 加急提交" : "链接提交详情")}</h1>
           <p>{channel(String(sub.kind))} · 提交于 {fmtDate(sub.created_at as string)}</p>
         </div>
@@ -79,8 +80,10 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
       {latestReply ? (
         <Notice tone={sub.status === "FAILED" ? "danger" : sub.status === "SUCCEEDED" ? "ok" : "info"}>
           <div className="latest-reply">
-            <strong>{EVENT_LABEL[String(latestReply.kind)] || "管理员回复"}</strong>
-            <time>{fmtDate(latestReply.created_at as string)}</time>
+            <div className="latest-reply-head">
+              <strong>{EVENT_LABEL[String(latestReply.kind)] || "管理员回复"}</strong>
+              <time>{fmtDate(latestReply.created_at as string)}</time>
+            </div>
             <p>{String(latestReply.body || "处理状态已更新")}</p>
           </div>
         </Notice>
@@ -122,7 +125,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
             <div className="row">
               <Link className="button button-ghost button-sm" href="/orders">我的订单</Link>
               {["PENDING", "REVIEW"].includes(String(sub.order_status))
-                ? <QueryOrderButton orderId={String(sub.order_id)} /> : null}
+                ? <QueryOrderButton orderId={String(sub.order_id)} csrf={csrf} /> : null}
             </div>
             {distribution ? <Notice tone={distribution.tone}>LDC 转账：{distribution.text}</Notice> : null}
             {sub.order_status === "REFUND_REVIEW" ? <Notice tone="warn">退款结果需要站长核对，状态确认后会显示在订单页。</Notice> : null}

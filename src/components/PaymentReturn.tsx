@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 type State = "idle" | "querying" | "paid" | "pending" | "error";
 
 /** 从 LDC 返回后不凭跳转参数判定结果，改为服务端查单核对。 */
-export function PaymentReturn() {
+export function PaymentReturn({ csrf }: { csrf: string }) {
   const params = useSearchParams();
   const router = useRouter();
   const orderNo = params.get("payment") || "";
@@ -23,9 +23,12 @@ export function PaymentReturn() {
       const attempts = 4;
       for (let index = 0; index < attempts && !cancelled; index++) {
         try {
-          const response = await fetch(`/api/orders/${encodeURIComponent(orderNo)}/query`, { method: "POST" });
+          const response = await fetch(`/api/orders/${encodeURIComponent(orderNo)}/query`, {
+            method: "POST",
+            headers: { "x-csrf-token": csrf }
+          });
           const data = await response.json().catch(() => ({}));
-          if (!response.ok) { setState("error"); setMessage(data?.error || "查单失败，请稍后在手订单中刷新"); return; }
+          if (!response.ok) { setState("error"); setMessage(data?.error || "查单失败，请稍后在我的订单中刷新"); return; }
           if (data.status === "REFUND_PENDING" || data.status === "REFUNDED") {
             setState("paid"); setMessage(data.status === "REFUNDED" ? "订单已完成全额退款。" : "订单已进入退款流程。"); router.refresh(); return;
           }
