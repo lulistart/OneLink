@@ -42,7 +42,9 @@ export default async function AdminTasksPage({ searchParams }: { searchParams: P
     <div className="stack">
       <header className="page-head">
         <div>
+          <span className="eyebrow">MISSIONS</span>
           <h1>征集任务</h1>
+          <p>发布普通或抽签征集，实时监控名额进度与开奖状态。</p>
         </div>
         <div className="page-actions">
           {user.role === "OWNER" ? <Link className="button button-primary" href="/admin/tasks?new=1#new-task">发布任务</Link> : null}

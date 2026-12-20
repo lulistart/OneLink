@@ -25,11 +25,11 @@ test("普通用户演示登录后能进入我的提交页", async ({ page }) => 
   const memberButton = page.getByRole("button", { name: /普通用户登录/ });
   test.skip(!(await memberButton.count()), "DEMO_MODE 未开启，跳过演示登录用例");
   await memberButton.click();
-  await page.waitForLoadState("networkidle");
+  await page.waitForURL(url => !url.pathname.startsWith("/login"));
 
   await page.goto("/mine");
   await expect(page.getByRole("heading", { name: "我的提交" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "浏览征集" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "提交加急" })).toBeVisible();
 });
 
 test("移动端布局可完成浏览与登录跳转", async ({ page }) => {

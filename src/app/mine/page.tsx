@@ -6,6 +6,7 @@ import { ownSubmissions } from "@/lib/data";
 import { channel, fmtDate, submissionLabel } from "@/lib/format";
 import { Badge, Empty } from "@/components/ui";
 import { AutoRefresh } from "@/components/RevealLink";
+import { KineticSurface } from "@/components/KineticPrimitives";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "我的提交" };
@@ -27,29 +28,30 @@ export default async function MinePage() {
 
   const rows = await ownSubmissions(user.id);
   const active = rows.filter(row => ["UNQUEUED", "QUEUED", "PROCESSING", "NEEDS_INPUT"].includes(String(row.status))).length;
+  const succeeded = rows.filter(row => String(row.status) === "SUCCEEDED").length;
 
   return (
     <div className="stack mine-page">
       <AutoRefresh seconds={20} />
       <header className="page-head">
         <div>
-          <span className="eyebrow">MY SUBMISSIONS</span>
+          <span className="eyebrow">SIGNAL ARCHIVE</span>
           <h1>我的提交</h1>
-          <p>查看链接处理进度、管理员回复和抽签结果。</p>
+          <p>实时追踪链接处理进度、管理员回复与抽签结果。</p>
         </div>
         <div className="page-actions">
-          <Link className="button button-ghost" href="/">浏览征集</Link>
           <Link className="button button-primary" href="/priority"><Plus size={16} />提交加急</Link>
         </div>
       </header>
 
       <section className="mine-overview" aria-label="提交概况">
-        <div><span>全部记录</span><strong>{rows.length}</strong></div>
-        <div><span>处理中</span><strong>{active}</strong></div>
+        <KineticSurface><span>全部记录</span><strong>{rows.length}</strong></KineticSurface>
+        <KineticSurface><span>处理中</span><strong>{active}</strong></KineticSurface>
+        <KineticSurface><span>已完成</span><strong>{succeeded}</strong></KineticSurface>
       </section>
 
       <section className="submission-list" aria-label="提交记录">
-        {rows.map(row => {
+        {rows.map((row, idx) => {
           const status = String(row.status);
           const [statusText, statusTone] = submissionLabel(status);
           const isLottery = row.kind === "LOTTERY";
@@ -67,6 +69,7 @@ export default async function MinePage() {
             <Link className="submission-item" href={`/mine/${row.id}`} key={String(row.id)}>
               <div className="submission-item-main">
                 <div className="submission-item-title">
+                  <span className="submission-item-index">{String(idx + 1).padStart(2, "0")}</span>
                   <strong>{label}</strong>
                   {isLottery ? <Badge label={entryText} tone={entryTone} /> : null}
                   <Badge label={statusText} tone={statusTone} />
@@ -77,7 +80,7 @@ export default async function MinePage() {
               </div>
               <div className="submission-item-meta">
                 <span>{fmtDate(row.updated_at as string)}</span>
-                <ArrowRight size={17} aria-hidden="true" />
+                <ArrowRight size={16} aria-hidden="true" />
               </div>
             </Link>
           );

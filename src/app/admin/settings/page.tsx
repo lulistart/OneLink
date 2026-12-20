@@ -32,6 +32,7 @@ export default async function AdminSettingsPage() {
     <div className="stack">
       <header className="page-head">
         <div>
+          <span className="eyebrow">SYSTEM CONFIG</span>
           <h1>站点设置</h1>
           <p>站名、公告、允许域名、加急名额、开关与价格。密钥只显示配置状态，不回传原值。</p>
         </div>

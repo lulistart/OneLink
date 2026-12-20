@@ -18,8 +18,8 @@ export function ThemeToggle() {
     try { localStorage.setItem("app-shell-theme", value); } catch { /* The current page still switches. */ }
     setTheme(value);
   }
-  return <button type="button" className="button button-ghost icon-button" aria-label="切换深浅色"
+  return <button type="button" className="button button-ghost icon-button theme-toggle" aria-label="切换深浅色"
     title={theme === "dark" ? "切换浅色" : "切换深色"} onClick={toggle}>
-    {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+    {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
   </button>;
 }

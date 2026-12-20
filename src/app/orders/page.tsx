@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { ArrowRight, Plus } from "lucide-react";
 import { session } from "@/lib/auth";
 import { ownOrders } from "@/lib/data";
 import { fmtDate, money, orderLabel } from "@/lib/format";
@@ -49,10 +50,11 @@ export default async function OrdersPage() {
     <div className="stack">
       <header className="page-head">
         <div>
+          <span className="eyebrow">ORDER LEDGER</span>
           <h1>我的订单</h1>
-          <p>查看加急链接的处理进度和付款状态。</p>
+          <p>查看加急链接的处理进度、LDC 分账与付款状态。</p>
         </div>
-        <Link className="button button-primary" href="/priority">提交加急链接</Link>
+        <Link className="button button-primary" href="/priority"><Plus size={16} />提交加急链接</Link>
       </header>
       <Suspense fallback={null}><PaymentReturn csrf={csrf} /></Suspense>
 
@@ -66,13 +68,13 @@ export default async function OrdersPage() {
               && Date.now() - new Date(row.paid_at as string).getTime() >= 24 * 60 * 60 * 1000;
             const mayRequestRefund = row.status === "PAID" && row.submission_status === "QUEUED";
             return (
-              <Card key={row.id as string} title={String(row.host)} actions={<Badge label={statusText} tone={statusTone} />}>
+              <Card key={row.id as string} title={<span className="mono">{String(row.host)}</span>} actions={<Badge label={statusText} tone={statusTone} />}>
                 <div className="stack-sm">
-                  <div className="row">
-                    <strong>{money(row.amount_cents as number)}</strong>
-                    <span className="small muted">订单 {String(row.order_no)}</span>
+                  <div className="order-price-row">
+                    <strong className="order-price">{money(row.amount_cents as number)}</strong>
+                    <span className="small muted mono">{String(row.order_no)}</span>
                   </div>
-                  <Link className="small" href={`/mine/${row.submission_id}`}>查看链接提交与管理员回复 →</Link>
+                  <Link className="order-link" href={`/mine/${row.submission_id}`}>查看链接提交与管理员回复<ArrowRight size={14} /></Link>
                   <div className="small muted">
                     创建于 {fmtDate(row.created_at as string)}
                     {row.paid_at ? ` · 付款于 ${fmtDate(row.paid_at as string)}` : ""}

@@ -1,9 +1,8 @@
-import Link from "next/link";
-import Image from "next/image";
 import { redirect } from "next/navigation";
+import { ArrowRight } from "lucide-react";
 import { loginDestination, session } from "@/lib/auth";
 import { demoMode, oauthConfigured } from "@/lib/env";
-import { Card, Notice } from "@/components/ui";
+import { Notice } from "@/components/ui";
 import { DemoSignIn } from "@/components/DemoSignIn";
 
 export const dynamic = "force-dynamic";
@@ -17,35 +16,37 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const demo = demoMode();
   if (oauth && !demo && !params.error) redirect(`/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`);
   return (
-    <div className="login-wrap stack">
-      <div className="login-brand">
-        <span className="login-brand-icon">
-          <Image src="/icon.svg" alt="" width={28} height={28} unoptimized />
-        </span>
-        <h1>使用 Linux DO 登录</h1>
-        <p>登录以参与链接征集、抽签与加急处理</p>
-      </div>
-      <Card>
-        <p className="small muted">
-          登录只用于建立本站身份、展示昵称与信任等级、判断参与资格。本站不接收 Linux DO 密码，
-          也不会向你索取业务链接以外的信息。
-        </p>
-        {params.error ? <Notice tone="danger">{params.error}</Notice> : null}
-        <div className="login-actions">
-          {oauth ? (
-            <a className="button button-primary" href={`/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`}>
-              跳转 Linux DO 官方授权页
-            </a>
-          ) : (
-            <Notice tone="warn">站长尚未配置 Linux DO Connect 客户端，正式登录入口暂不可用。</Notice>
-          )}
-          <DemoSignIn enabled={demo} />
+    <div className="stack">
+      <section className="login-atelier">
+        <div className="login-visual">
+          <img className="login-visual-img" src="/visuals/hero-signal.jpg" alt="" />
+          <div className="login-visual-scrim" aria-hidden="true" />
+          <div />
+          <div className="login-manifesto">
+            <h2>精准调度每一条<br />值得被认真处理的链接</h2>
+            <p>使用 Linux DO 官方授权登录，不接收密码，业务链接全程加密保存。</p>
+          </div>
         </div>
-        <p className="small muted">登录成功后回到你原本要访问的页面，不会自动提交链接，也不会自动发起支付。</p>
-      </Card>
-      <p className="small muted" style={{ textAlign: "center" }}>
-        <Link href="/">返回任务广场</Link>
-      </p>
+
+        <div className="login-panel">
+          <div className="login-panel-head">
+            <h1>使用 Linux DO 登录</h1>
+            <p>登录仅用于确认身份与信任等级，不会自动提交链接或发起支付。</p>
+          </div>
+          {params.error ? <Notice tone="danger">{params.error}</Notice> : null}
+          <div className="login-actions">
+            {oauth ? (
+              <a className="button button-primary" href={`/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`}>
+                跳转 Linux DO 官方授权页 <ArrowRight size={16} />
+              </a>
+            ) : (
+              <Notice tone="warn">站长尚未配置 Linux DO Connect 客户端，正式登录入口暂不可用。</Notice>
+            )}
+            <DemoSignIn enabled={demo} />
+          </div>
+          <p className="small muted">登录成功后将自动返回原本要访问的页面。</p>
+        </div>
+      </section>
     </div>
   );
 }

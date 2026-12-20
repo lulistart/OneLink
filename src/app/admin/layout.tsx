@@ -43,8 +43,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="admin-shell">
       <AutoRefresh seconds={15} />
       <aside className="admin-sidebar">
-        <div className="sidebar-heading"><span className="eyebrow">WORKSPACE</span><strong>链接管理</strong>
-          <span className="small muted">{user.role === "OWNER" ? "站长工作台" : "处理员工作台"}</span></div>
+        <div className="sidebar-heading">
+          <strong>链接管理</strong>
+          <span className="small muted">{user.role === "OWNER" ? "站长工作台" : "处理员工作台"}</span>
+        </div>
         <AdminTabs owner={user.role === "OWNER"} />
       </aside>
       <div className="admin-content">{children}</div>
