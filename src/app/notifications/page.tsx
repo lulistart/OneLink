@@ -18,7 +18,6 @@ export default async function NotificationsPage() {
     <div className="stack">
       <header className="page-head">
         <div>
-          <span className="eyebrow">SIGNAL FEED</span>
           <h1>通知中心</h1>
           <p>提交、中签、处理、补充、结果与退款通知。通知正文不含完整业务链接与支付密钥。</p>
         </div>

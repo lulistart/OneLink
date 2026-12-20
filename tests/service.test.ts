@@ -1167,3 +1167,42 @@ test("业务逻辑修复：supplement 保留原始备注、correct 拒绝撤回�
     /仅已登记处理结果的记录可更正/
   );
 });
+
+test("链接规则同步：站点设置可同步未结束任务，且支持单任务更新路径前缀规则", async () => {
+  const owner = await makeUser("OWNER");
+  const user = await makeUser();
+  const openTaskId = await makeTask(owner, { capacity: 5 });
+  const closedTaskId = await makeTask(owner, { capacity: 5 });
+  await modules.svc.execute(owner, "taskState", { id: closedTaskId, state: "CANCELED", body: "测试归档" }, idem());
+
+  const sheerRule = "https://services.sheerid.com/verify/*";
+  const res = await modules.svc.execute(owner, "settings", {
+    siteName: "OneLink", announcement: "", priorityOpen: false, priorityCapacity: 10,
+    price: "1.00", domains: [sheerRule], syncActiveTasks: true
+  }, idem());
+  assert.match(String(res.message), /已同步更新/);
+
+  const { rows: openRow } = await modules.db.pool.query("SELECT domains FROM tasks WHERE id=$1", [openTaskId]);
+  const { rows: closedRow } = await modules.db.pool.query("SELECT domains FROM tasks WHERE id=$1", [closedTaskId]);
+  assert.deepEqual(openRow[0].domains, [sheerRule]);
+  assert.deepEqual(closedRow[0].domains, ["example.com"], "已取消历史任务不应被覆盖");
+
+  // 同步后任务只接收匹配的 SheerID 验证链接
+  await assert.rejects(
+    modules.svc.execute(user, "submit", { taskId: openTaskId, link: "https://services.sheerid.com/other", note: "" }, idem()),
+    /域名或路径/
+  );
+  const okSub = await modules.svc.execute(user, "submit", {
+    taskId: openTaskId, link: "https://services.sheerid.com/verify/67c8c14f5f17a83b745e3f82/?verificationId=v1", note: ""
+  }, idem());
+  assert.ok(okSub.id);
+
+  // 单任务规则修改：活跃任务允许修改，已取消任务拒绝修改
+  await modules.svc.execute(owner, "taskDomains", { id: openTaskId, domains: ["one.google.com", sheerRule] }, idem());
+  const { rows: updatedRow } = await modules.db.pool.query("SELECT domains FROM tasks WHERE id=$1", [openTaskId]);
+  assert.deepEqual(updatedRow[0].domains, ["one.google.com", sheerRule]);
+  await assert.rejects(
+    modules.svc.execute(owner, "taskDomains", { id: closedTaskId, domains: [sheerRule] }, idem()),
+    /已结束的任务不能修改允许规则/
+  );
+});

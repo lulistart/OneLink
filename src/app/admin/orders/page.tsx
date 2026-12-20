@@ -47,7 +47,6 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
     <div className="stack">
       <header className="page-head">
         <div>
-          <span className="eyebrow">FINANCIAL LEDGER</span>
           <h1>订单与退款</h1>
           <p>本站订单与平台状态、LDC 分账核对、全额退款与异常处理。处理成功不会改变财务状态。</p>
         </div>

@@ -63,7 +63,7 @@ export default async function AdminTaskDetail({ params }: { params: Promise<{ id
             ["名额", `${task.accepted} / ${task.capacity}（有效参与 ${task.candidate_count ?? 0}）`],
             ["开始时间", fmtDate(task.starts_at)],
             ["截止时间", fmtDate(task.ends_at)],
-            ["允许域名", task.domains.map(domain => <code key={domain} style={{ marginRight: 6 }}>{domain}</code>)],
+            ["允许规则", task.domains.map(domain => <code key={domain} style={{ marginRight: 6 }}>{domain}</code>)],
             ["任务说明", task.description || "—"]
           ]} />
           <Progress value={task.accepted} max={task.capacity} />
@@ -74,6 +74,17 @@ export default async function AdminTaskDetail({ params }: { params: Promise<{ id
             {task.state === "DRAFT" ? <ActionForm action="taskState" csrf={csrf} payload={{ id: task.id, state: "OPEN" }} submitLabel="发布任务" compact /> : null}
             {task.state === "OPEN" ? <ActionForm action="taskState" csrf={csrf} payload={{ id: task.id, state: "PAUSED" }} submitLabel="暂停征集" variant="ghost" compact /> : null}
             {task.state === "PAUSED" ? <ActionForm action="taskState" csrf={csrf} payload={{ id: task.id, state: "OPEN" }} submitLabel="恢复征集" compact /> : null}
+            {["DRAFT", "OPEN", "PAUSED"].includes(task.state) ? (
+              <details className="details-panel">
+                <summary>修改本任务允许的链接规则</summary>
+                <ActionForm action="taskDomains" csrf={csrf} payload={{ id: task.id }} submitLabel="更新任务规则" variant="ghost"
+                  fields={[{
+                    name: "domains", label: "允许的链接规则", as: "textarea", rows: 3, span: "full", coerce: "list", required: true,
+                    defaultValue: task.domains.join("\n"),
+                    help: "每行一条，支持域名、*.子域 或路径前缀（如 https://services.sheerid.com/verify/*）"
+                  }]} />
+              </details>
+            ) : null}
             {["OPEN", "PAUSED"].includes(task.state) ? (
               <ActionForm action="taskState" csrf={csrf} payload={{ id: task.id, state: "CANCELED" }} submitLabel="取消任务" variant="danger"
                 fields={[{ name: "body", label: "用户可见的取消原因", as: "textarea", rows: 2, span: "full", required: true, defaultValue: "" }]}

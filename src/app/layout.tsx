@@ -7,7 +7,6 @@ import { readSettings, unreadNotificationCount } from "@/lib/data";
 import { demoMode } from "@/lib/env";
 import { Nav, SignOutButton, type NavItem } from "@/components/Nav";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { AmbientCanvas } from "@/components/AmbientCanvas";
 import { ScrollProgress } from "@/components/KineticPrimitives";
 
 export const dynamic = "force-dynamic";
@@ -56,38 +55,35 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body suppressHydrationWarning>
         <ScrollProgress />
-        <AmbientCanvas />
         <div className="shell">
-          <div className="topbar-wrap">
-            <header className="topbar">
-              <div className="topbar-inner">
-                <Link href={staff ? "/admin" : "/"} className="brand">
-                  <span className="logo"><Image src="/icon.svg" alt="" width={22} height={22} unoptimized preload /></span>
-                  <span>{settings?.site_name || "OneLink"}</span>
-                </Link>
-                <Nav items={items} />
-                <div className="topbar-right">
-                  <ThemeToggle />
-                  {user ? (
-                    <>
-                      <Link href="/profile" className="user-chip">
-                        {user.avatar
-                          ? <img src={user.avatar} alt="" width={26} height={26} referrerPolicy="no-referrer" />
-                          : <span className="avatar-fallback">{user.name.slice(0, 1).toUpperCase()}</span>}
-                        <span>
-                          {user.name}
-                          <span className="role-tag"> · {user.role === "OWNER" ? "站长" : user.role === "OPERATOR" ? "处理员" : `TL${user.trust_level}`}</span>
-                        </span>
-                      </Link>
-                      <SignOutButton csrf={csrf} />
-                    </>
-                  ) : (
-                    <a className="button button-primary button-sm" href={demoMode() ? "/login" : "/api/auth/login"}>Linux DO 登录</a>
-                  )}
-                </div>
+          <header className="topbar">
+            <div className="topbar-inner">
+              <Link href={staff ? "/admin" : "/"} className="brand">
+                <span className="logo"><Image src="/icon.svg" alt="" width={22} height={22} unoptimized preload /></span>
+                <span>{settings?.site_name || "OneLink"}</span>
+              </Link>
+              <Nav items={items} />
+              <div className="topbar-right">
+                <ThemeToggle />
+                {user ? (
+                  <>
+                    <Link href="/profile" className="user-chip">
+                      {user.avatar
+                        ? <img src={user.avatar} alt="" width={26} height={26} referrerPolicy="no-referrer" />
+                        : <span className="avatar-fallback">{user.name.slice(0, 1).toUpperCase()}</span>}
+                      <span>
+                        {user.name}
+                        <span className="role-tag"> · {user.role === "OWNER" ? "站长" : user.role === "OPERATOR" ? "处理员" : `TL${user.trust_level}`}</span>
+                      </span>
+                    </Link>
+                    <SignOutButton csrf={csrf} />
+                  </>
+                ) : (
+                  <a className="button button-primary button-sm" href={demoMode() ? "/login" : "/api/auth/login"}>Linux DO 登录</a>
+                )}
               </div>
-            </header>
-          </div>
+            </div>
+          </header>
           <main className="main">{children}</main>
           <footer className="footer">
             <div className="footer-inner">

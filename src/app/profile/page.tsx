@@ -18,7 +18,6 @@ export default async function ProfilePage() {
     <div className="stack">
       <header className="page-head">
         <div>
-          <span className="eyebrow">IDENTITY VAULT</span>
           <h1>个人资料</h1>
           <p>身份来自 Linux DO Connect，昵称与头像变化只更新展示资料，不改变历史订单与参与次数。</p>
         </div>

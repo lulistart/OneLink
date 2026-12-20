@@ -33,7 +33,6 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
     <div className="stack">
       <header className="page-head">
         <div>
-          <span className="eyebrow">DIRECTORY &amp; AUDIT</span>
           <h1>用户与审计</h1>
           <p>角色变更会撤销该用户的旧会话；审计记录不保存完整链接或密钥。</p>
         </div>

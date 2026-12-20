@@ -22,12 +22,10 @@ function TaskCard({ task, user, index, featured }: { task: Task; user: User | nu
   const target = own ? `/mine/${own}` : reason ? detail : user ? `${detail}#submit` : `/login?returnTo=${detail}`;
   const cta = own ? "查看我的提交" : reason ? (task.drawn_at ? "查看开奖结果" : "查看详情")
     : !user ? "登录后参与" : lottery ? "参与抽签" : "提交链接";
-  const indexLabel = String(index + 1).padStart(2, "0");
 
   if (featured) {
     return (
-      <KineticSurface as="article" className="collection is-featured" tilt stagger={index}>
-        <span className="collection-index" aria-hidden="true">{indexLabel}</span>
+      <KineticSurface as="article" className="collection is-featured" stagger={index}>
         <div className="collection-featured-left">
           <div className="collection-head">
             <span className={`task-type${lottery ? " lottery" : ""}`}>
@@ -61,8 +59,7 @@ function TaskCard({ task, user, index, featured }: { task: Task; user: User | nu
   }
 
   return (
-    <KineticSurface as="article" className="collection" tilt stagger={index}>
-      <span className="collection-index" aria-hidden="true">{indexLabel}</span>
+    <KineticSurface as="article" className="collection" stagger={index}>
       <div className="collection-head">
         <span className={`task-type${lottery ? " lottery" : ""}`}>
           {lottery ? <Ticket size={14} /> : <Link2 size={14} />}{taskKind(task.kind)}
@@ -115,25 +112,34 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       )}
 
       <GoogleOneShowcase>
-        <div className="g1-hero-kicker">
-          <span className="g1-hero-pill"><i />LINUX DO · 社区征集</span>
+        <div className="folio-kicker">
+          <span className="folio-status-pill"><i />Linux DO 社区征集</span>
           <LiveClock />
         </div>
-        <div className="g1-hero-heading">
-          <h1>链接征集</h1>
-          <p>Google One 学生优惠链接收集、公开抽签与 LDC 加急处理</p>
+
+        <div className="folio-heading">
+          <span className="folio-serif">Google One · Student Offer</span>
+          <h1>
+            <span className="folio-title-ink">链接征集</span>
+            <span className="folio-title-dot" aria-hidden="true">.</span>
+          </h1>
+          <svg className="folio-brush" viewBox="0 0 210 12" fill="none" aria-hidden="true">
+            <path d="M3 8.5C58 2.8 148 1.8 207 6.8" stroke="#EE6328" strokeWidth="4.2" strokeLinecap="round" />
+          </svg>
+          <p>公开征集、可复核抽签与 LDC 加急通道，提交的每条链接都经过加密妥善保存。</p>
         </div>
-        <div className="g1-hero-metrics">
-          <div className="g1-hero-metric">
-            <span>开放征集</span>
+
+        <div className="folio-metrics">
+          <div className="folio-metric">
+            <span><i className="dot-blue" />开放征集</span>
             <strong>{gated ? "—" : current.length}</strong>
           </div>
-          <div className="g1-hero-metric">
-            <span>当前余量</span>
+          <div className="folio-metric">
+            <span><i className="dot-green" />当前余量</span>
             <strong>{gated ? "—" : openSlots}</strong>
           </div>
-          <div className="g1-hero-metric">
-            <span>加急名额</span>
+          <div className="folio-metric">
+            <span><i className="dot-warm" />加急名额</span>
             <strong>{priority ? priorityRemaining : 0}</strong>
           </div>
         </div>
@@ -193,10 +199,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       )}
 
       <Link className="priority-showcase" href="/priority">
-        <img className="priority-showcase-bg" src="/visuals/priority-prism.jpg" alt="" />
+        <img className="priority-showcase-bg" src="/visuals/priority-express.jpg" alt="" />
         <div className="priority-showcase-scrim" aria-hidden="true" />
         <div className="priority-showcase-main">
-          <span className="priority-icon"><Zap size={22} /></span>
+          <span className="priority-icon"><Zap size={21} /></span>
           <div className="priority-copy">
             <strong>LDC 加急通道</strong>
             <p>{priority ? `本轮剩余 ${priorityRemaining} 个名额 · 付款确认后进入优先队列` : priorityRemaining === 0 ? "本轮名额已满" : "暂未开放"}</p>

@@ -23,8 +23,8 @@ function taskFields(defaultDomains: string[], task?: Task): Field[] {
     { name: "minTrust", as: "hidden", coerce: "number", defaultValue: task?.min_trust ?? 0 },
     { name: "startsAt", as: "hidden", defaultValue: task ? new Date(task.starts_at).toISOString() : new Date().toISOString() },
     { name: "endsAt", label: "截止时间（北京时间）", as: "datetime-local", required: true, defaultValue: end },
-    { name: "domains", label: "接收哪些域名的链接", as: "textarea", rows: 2, coerce: "list", span: "full", required: true,
-      defaultValue: (task?.domains ?? defaultDomains).join("\n"), help: "每行一个，例如 example.com；可用 *.example.com 接收子域名，也可粘贴 https://example.com/" },
+    { name: "domains", label: "允许的链接规则", as: "textarea", rows: 2, coerce: "list", span: "full", required: true,
+      defaultValue: (task?.domains ?? defaultDomains).join("\n"), help: "每行一条，支持域名（services.sheerid.com）、通配子域名（*.sheerid.com）或路径前缀规则（https://services.sheerid.com/verify/*）" },
     { name: "description", label: "任务说明", as: "textarea", rows: 3, span: "full", defaultValue: task?.description || "" },
     { name: "publish", label: "发布设置", as: "checkbox", defaultValue: !task, placeholder: "立即发布；取消勾选则保存为草稿" }
   ];
@@ -42,7 +42,6 @@ export default async function AdminTasksPage({ searchParams }: { searchParams: P
     <div className="stack">
       <header className="page-head">
         <div>
-          <span className="eyebrow">MISSIONS</span>
           <h1>征集任务</h1>
           <p>发布普通或抽签征集，实时监控名额进度与开奖状态。</p>
         </div>

@@ -35,7 +35,6 @@ export default async function MinePage() {
       <AutoRefresh seconds={20} />
       <header className="page-head">
         <div>
-          <span className="eyebrow">SIGNAL ARCHIVE</span>
           <h1>我的提交</h1>
           <p>实时追踪链接处理进度、管理员回复与抽签结果。</p>
         </div>

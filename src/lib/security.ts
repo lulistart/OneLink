@@ -25,36 +25,107 @@ export function decrypt(text: string) {
   cipher.setAuthTag(tag);
   return Buffer.concat([cipher.update(body), cipher.final()]).toString("utf8");
 }
+function parseDomainRule(entry: string) {
+  const value = entry.trim();
+  if (/^https:\/\//i.test(value)) {
+    const rest = value.slice(8);
+    const slash = rest.indexOf("/");
+    const hostPart = (slash === -1 ? rest : rest.slice(0, slash)).toLowerCase().replace(/\.$/, "");
+    const pathPart = slash === -1 ? "" : rest.slice(slash);
+    const hostWildcard = hostPart.startsWith("*.");
+    const host = domainToASCII(hostWildcard ? hostPart.slice(2) : hostPart);
+    const pathRule = pathPart && pathPart !== "/" && pathPart !== "/*" ? pathPart : null;
+    return { hostWildcard, host, pathRule };
+  }
+  const slash = value.indexOf("/");
+  const hostPart = (slash === -1 ? value : value.slice(0, slash)).toLowerCase().replace(/\.$/, "");
+  const pathPart = slash === -1 ? "" : value.slice(slash);
+  const hostWildcard = hostPart.startsWith("*.");
+  const host = domainToASCII(hostWildcard ? hostPart.slice(2) : hostPart);
+  const pathRule = pathPart && pathPart !== "/" && pathPart !== "/*" ? pathPart : null;
+  return { hostWildcard, host, pathRule };
+}
+
 export function normalizeDomainEntry(raw: string) {
   const value = raw.trim();
+  if (!value || /[\s\u0000-\u001f\\]/.test(value)) {
+    throw new BusinessError("请输入有效域名或链接规则，例如 services.sheerid.com 或 https://services.sheerid.com/verify/*");
+  }
+  if (value.includes("?") || value.includes("#")) {
+    throw new BusinessError("请不要包含账号密码、端口、查询参数或片段");
+  }
+
   let hostname = value;
+  let rawPath = "";
+
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) {
+    if (!/^https:\/\//i.test(value)) throw new BusinessError("允许域名仅支持 HTTPS 地址");
+    const rest = value.slice(8);
+    const slash = rest.indexOf("/");
+    const authority = slash === -1 ? rest : rest.slice(0, slash);
+    rawPath = slash === -1 ? "" : rest.slice(slash);
+    if (!authority || authority.includes("@") || authority.includes(":")) {
+      throw new BusinessError("请不要包含账号密码、端口、查询参数或片段");
+    }
     let url: URL;
     try { url = new URL(value); }
-    catch { throw new BusinessError("请输入有效域名，例如 one.google.com 或 https://one.google.com/"); }
-    if (url.protocol !== "https:") throw new BusinessError("允许域名仅支持 HTTPS 地址");
-    if (url.username || url.password || url.port || url.pathname !== "/" || url.search || url.hash
-      || value.includes("?") || value.includes("#")) {
-      throw new BusinessError("请只填写域名，不要包含账号密码、端口、路径、查询参数或片段");
+    catch { throw new BusinessError("请输入有效域名或链接规则，例如 https://services.sheerid.com/verify/*"); }
+    if (url.username || url.password || url.port) {
+      throw new BusinessError("请不要包含账号密码、端口、查询参数或片段");
     }
-    hostname = url.hostname;
+    hostname = authority;
+  } else {
+    if (value.includes("@") || value.includes(":")) {
+      throw new BusinessError("请不要包含账号密码、端口、查询参数或片段");
+    }
+    const slash = value.indexOf("/");
+    hostname = slash === -1 ? value : value.slice(0, slash);
+    rawPath = slash === -1 ? "" : value.slice(slash);
   }
-  if (/[\s\u0000-\u001f\\/?#@]/.test(hostname))
-    throw new BusinessError("请只填写域名，例如 one.google.com；子域名可写 *.example.com");
+
+  if (/[\s\u0000-\u001f\\/?#@:]/.test(hostname)) {
+    throw new BusinessError("请输入有效域名或链接规则，例如 services.sheerid.com 或 https://services.sheerid.com/verify/*");
+  }
 
   const wildcard = hostname.startsWith("*.");
-  if (hostname.includes("*") && !wildcard)
-    throw new BusinessError("通配符只能写在域名前缀，例如 *.example.com");
+  if (hostname.includes("*") && !wildcard) {
+    throw new BusinessError("通配符只能写在域名前缀或路径末尾，例如 *.example.com 或 https://services.sheerid.com/verify/*");
+  }
   const ascii = domainToASCII((wildcard ? hostname.slice(2) : hostname).toLowerCase().replace(/\.$/, ""));
   const labels = ascii.split(".");
   const validLabels = labels.every(label => label.length > 0 && label.length <= 63
     && /^[a-z\d](?:[a-z\d-]*[a-z\d])?$/.test(label));
   if (!ascii || ascii.length > 253 || !ascii.includes(".") || !validLabels
     || isIP(ascii) || ascii === "localhost" || ascii.endsWith(".localhost") || ascii.endsWith(".local")) {
-    throw new BusinessError("不支持本机、内网或 IP 地址；请输入公开域名，例如 one.google.com");
+    throw new BusinessError("不支持本机、内网或 IP 地址；请输入公开域名，例如 services.sheerid.com");
   }
-  return `${wildcard ? "*." : ""}${ascii}`;
+  const normalizedHost = `${wildcard ? "*." : ""}${ascii}`;
+
+  if (!rawPath || rawPath === "/" || rawPath === "/*") {
+    return normalizedHost;
+  }
+  if (!rawPath.startsWith("/") || rawPath.includes("//") || /(^|\/)\.\.?($|\/)/.test(rawPath)) {
+    throw new BusinessError("路径规则格式无效，例如 https://services.sheerid.com/verify/*");
+  }
+  if (rawPath.includes("*")) {
+    if (rawPath.indexOf("*") !== rawPath.length - 1) {
+      throw new BusinessError("路径通配符仅支持写在路径末尾，例如 https://services.sheerid.com/verify/*");
+    }
+  }
+  return `https://${normalizedHost}${rawPath}`;
 }
+
+export function sampleLinkForRule(rule: string) {
+  const parsed = parseDomainRule(rule);
+  const host = parsed.hostWildcard ? `test.${parsed.host}` : parsed.host;
+  const path = !parsed.pathRule
+    ? "/"
+    : parsed.pathRule.endsWith("*")
+      ? `${parsed.pathRule.slice(0, -1)}sample`
+      : parsed.pathRule;
+  return `https://${host}${path}`;
+}
+
 export function validateLink(raw: string, domains: string[]) {
   if (raw.length > 8192) throw new BusinessError("链接最多支持 8192 个字符");
   if (raw !== raw.trim() || /[\u0000-\u0020\\]/.test(raw)) throw new BusinessError("链接中包含空格或无效字符");
@@ -65,12 +136,24 @@ export function validateLink(raw: string, domains: string[]) {
     throw new BusinessError("仅支持不含账号密码的 HTTPS 链接");
   if (isIP(host.replace(/^\[|\]$/g, "")) || !host.includes(".") || host.endsWith(".local") || host.endsWith(".localhost"))
     throw new BusinessError("不支持本机、内网或 IP 地址链接");
-  const allowed = domains.some(domain => {
-    const wildcard = domain.startsWith("*.");
-    const normalized = domainToASCII((wildcard ? domain.slice(2) : domain).toLowerCase());
-    return wildcard ? host.endsWith("." + normalized) : host === normalized;
+  let decodedPath = url.pathname;
+  try { decodedPath = decodeURIComponent(url.pathname); }
+  catch { throw new BusinessError("链接路径编码无效"); }
+  if (/(^|\/)\.\.($|\/)/.test(decodedPath)) {
+    throw new BusinessError("链接路径包含无效的跳转片段");
+  }
+  const allowed = domains.some(entry => {
+    const rule = parseDomainRule(entry);
+    if (!rule.host) return false;
+    const hostOk = rule.hostWildcard ? host.endsWith("." + rule.host) : host === rule.host;
+    if (!hostOk) return false;
+    if (!rule.pathRule) return true;
+    if (rule.pathRule.endsWith("*")) {
+      return url.pathname.startsWith(rule.pathRule.slice(0, -1));
+    }
+    return url.pathname === rule.pathRule;
   });
-  if (!allowed) throw new BusinessError("链接域名不在本次任务允许范围内");
+  if (!allowed) throw new BusinessError("链接域名或路径不在本次任务允许范围内");
   // Preserve signed paths, query ordering and fragments exactly as supplied.
   const suffix = raw.slice(raw.indexOf("://") + 3).replace(/^[^/?#]+/, "");
   const normalized = `https://${host}${suffix}`;

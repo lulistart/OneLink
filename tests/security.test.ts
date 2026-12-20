@@ -84,15 +84,49 @@ test("链接校验：按任务白名单放行 Gemini 主域名", async () => {
   assert.equal(validateLink("https://gemini.google.com", ["gemini.google.com"]).host, "gemini.google.com");
 });
 
-test("域名设置：接受粘贴的 HTTPS 根链接并保存标准域名", async () => {
-  const { normalizeDomainEntry, validateLink } = await import("../src/lib/security");
+test("域名与路径规则：支持纯域名、子域通配与 HTTPS 路径前缀通配", async () => {
+  const { normalizeDomainEntry, sampleLinkForRule, validateLink } = await import("../src/lib/security");
   const domain = normalizeDomainEntry("https://one.google.com/");
   assert.equal(domain, "one.google.com");
   assert.equal(validateLink("https://one.google.com/share/abc", [domain]).host, "one.google.com");
   assert.equal(normalizeDomainEntry("*.Example.com"), "*.example.com");
   assert.equal(normalizeDomainEntry("https://*.example.com/"), "*.example.com");
-  assert.throws(() => normalizeDomainEntry("http://example.com/"), /仅支持 HTTPS/);
-  assert.throws(() => normalizeDomainEntry("https://example.com/path"), /不要包含/);
+  assert.equal(normalizeDomainEntry("https://example.com/*"), "example.com");
+
+  const sheer = normalizeDomainEntry("https://Services.SheerID.com/verify/*");
+  assert.equal(sheer, "https://services.sheerid.com/verify/*");
+  assert.equal(normalizeDomainEntry("services.sheerid.com/verify/*"), sheer);
+  assert.equal(validateLink(sampleLinkForRule(sheer), [sheer]).host, "services.sheerid.com");
+  assert.equal(
+    validateLink("https://services.sheerid.com/verify/67c8c14f5f17a83b745e3f82/?verificationId=abc123", [sheer]).host,
+    "services.sheerid.com"
+  );
+  assert.equal(
+    validateLink("https://services.sheerid.com/verify/?verificationId=abc123", [sheer]).host,
+    "services.sheerid.com"
+  );
+
+  // 拒绝不匹配路径、前缀混淆与路径穿越
+  assert.throws(() => validateLink("https://services.sheerid.com/", [sheer]), /域名或路径/);
+  assert.throws(() => validateLink("https://services.sheerid.com/verify", [sheer]), /域名或路径/);
+  assert.throws(() => validateLink("https://services.sheerid.com/verify-evil/123", [sheer]), /域名或路径/);
+  assert.throws(() => validateLink("https://services.sheerid.com/verify/../admin", [sheer]), /域名或路径/);
+  assert.throws(() => validateLink("https://services.sheerid.com/verify/%2e%2e/admin", [sheer]), /域名或路径|跳转片段/);
+  assert.throws(() => validateLink("https://services.sheerid.com/verify/a%2f..%2fadmin", [sheer]), /跳转片段/);
+  assert.throws(() => validateLink("https://sub.services.sheerid.com/verify/123", [sheer]), /域名或路径/);
+
+  // 支持子域通配 + 路径前缀通配
+  const subRule = normalizeDomainEntry("https://*.sheerid.com/verify/*");
+  assert.equal(subRule, "https://*.sheerid.com/verify/*");
+  assert.equal(validateLink(sampleLinkForRule(subRule), [subRule]).host, "test.sheerid.com");
+
+  // 拒绝非法规则
+  assert.throws(() => normalizeDomainEntry("http://services.sheerid.com/verify/*"), /仅支持 HTTPS/);
+  assert.throws(() => normalizeDomainEntry("https://services.sheerid.com/verify/*?a=1"), /不要包含/);
+  assert.throws(() => normalizeDomainEntry("https://services.sheerid.com/verify/*#frag"), /不要包含/);
+  assert.throws(() => normalizeDomainEntry("https://services.sheerid.com:8443/verify/*"), /不要包含/);
+  assert.throws(() => normalizeDomainEntry("https://services.sheerid.com/verify/*/edit"), /路径末尾/);
+  assert.throws(() => normalizeDomainEntry("https://services.sheerid.com/verify/../admin"), /路径规则格式无效/);
   assert.throws(() => normalizeDomainEntry("https://192.168.1.10/"), /不支持本机/);
 });
 

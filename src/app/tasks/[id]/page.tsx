@@ -27,7 +27,6 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
       <Link className="back-link" href="/"><ArrowLeft size={14} />返回链接征集</Link>
       <header className="page-head">
         <div>
-          <span className="eyebrow">{lottery ? "LOTTERY ALLOCATION" : "STANDARD ALLOCATION"}</span>
           <h1>{task.title}</h1>
           <p className="row">
             <span className={`task-type${lottery ? " lottery" : ""}`}>
@@ -46,11 +45,11 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
       <div className="dossier-grid">
         <div className="stack">
           <KineticSurface as="section" className="task-brief stack">
-            <span className="eyebrow">MISSION BRIEF</span>
+            <span className="panel-kicker">任务说明</span>
             {task.description ? <p className="prose">{task.description}</p> : <p className="small muted">本任务未附加额外说明，按允许域名提交有效 HTTPS 链接即可。</p>}
             <Progress value={task.accepted} max={task.capacity} />
             <div className="row small muted">
-              <span>允许域名：</span>
+              <span>允许规则：</span>
               {task.domains.map(domain => <code key={domain} className="badge badge-muted">{domain}</code>)}
             </div>
           </KineticSurface>
@@ -91,7 +90,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
             <Notice tone="warn">{reason}{task.cancel_reason && ` · ${task.cancel_reason}`}</Notice>
           ) : (
             <KineticSurface as="section" className="stack submit-panel">
-              <span className="eyebrow">SUBMISSION TERMINAL</span>
+              <span className="panel-kicker">提交链接</span>
               {lottery && <Notice>满额或截止后开奖，仅中签的链接由管理员处理。</Notice>}
               {user ? (
                 <ActionForm
@@ -100,7 +99,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
                   csrf={csrf}
                   submitLabel={lottery ? "提交链接并参与抽签" : "提交链接"}
                   fields={[
-                    { name: "link", label: "链接", required: true, placeholder: "https://", span: "full", help: `支持域名：${task.domains.join("、")}` },
+                    { name: "link", label: "链接", required: true, placeholder: "https://", span: "full", help: `支持规则：${task.domains.join("、")}` },
                     { name: "note", label: "备注（可选）", as: "textarea", rows: 3, placeholder: "给管理员的补充说明" }
                   ]}
                   description="每人限一次，撤回后不能重新参与。"

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { query, transaction, type DB } from "./db";
 import { isActiveOwner, isActiveStaff, requireUser, requireCanSubmit, requireStaff, requireOwner, BusinessError } from "./authz";
 import { canEditLink } from "./workflow";
-import { encrypt, decrypt, sha256, token, validateLink, normalizeDomainEntry, drawWinners, cents } from "./security";
+import { encrypt, decrypt, sha256, token, validateLink, normalizeDomainEntry, sampleLinkForRule, drawWinners, cents } from "./security";
 import { paymentConfigured } from "./env";
 import { checkout, checkoutFields, merchant, queryGateway } from "./gateway";
 import { audit, notify, staffNotify, event } from "./events";
@@ -372,7 +372,7 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
     const domains = [...new Set(data.domains.map(normalizeDomainEntry))];
     if (new Date(data.endsAt) <= new Date(data.startsAt) || datePassed(data.endsAt)) fail("截止时间需晚于开始时间和当前时间");
     if (data.kind === "LOTTERY" && (data.winners < 1 || data.winners > data.capacity)) fail("中奖人数应在 1 到征集人数之间");
-    for (const domain of domains) validateLink(`https://${domain.replace(/^\*\./, "test.")}/`, [domain]);
+    for (const domain of domains) validateLink(sampleLinkForRule(domain), [domain]);
     if (data.id) {
       const [existing] = await query("SELECT * FROM tasks WHERE id=$1 FOR UPDATE", [data.id], db);
       if (!existing || existing.accepted > 0 || existing.state !== "DRAFT") fail("仅未接收提交的草稿可编辑");
@@ -387,6 +387,17 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
     [data.title, data.description, data.kind, data.publish ? "OPEN" : "DRAFT", data.capacity, data.kind === "LOTTERY" ? data.winners : 0,
       data.minTrust, domains, data.startsAt, data.endsAt, encrypt(seed), sha256(seed)], db);
     return { id: task.id, message: data.publish ? "任务已发布" : "草稿已保存" };
+  }
+  if (action === "taskDomains") {
+    requireOwner(user);
+    const data = z.object({ id, domains: z.array(z.string().trim().min(3).max(200)).min(1) }).parse(input);
+    const domains = [...new Set(data.domains.map(normalizeDomainEntry))];
+    for (const domain of domains) validateLink(sampleLinkForRule(domain), [domain]);
+    const [task] = await query("SELECT id,state FROM tasks WHERE id=$1 FOR UPDATE", [data.id], db);
+    if (!task) fail("任务不存在", 404);
+    if (!["DRAFT", "OPEN", "PAUSED"].includes(String(task.state))) fail("已结束的任务不能修改允许规则");
+    await query("UPDATE tasks SET domains=$2 WHERE id=$1", [task.id, domains], db);
+    return { id: task.id, message: "任务允许规则已更新" };
   }
   if (action === "taskState" || action === "draw") {
     requireOwner(user);
@@ -478,11 +489,11 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
     requireOwner(user);
     const data = z.object({ siteName: z.string().trim().min(1).max(40), announcement: text, priorityOpen: z.boolean(),
       priorityCapacity: z.number().int().min(1).max(10000), price: z.string(), domains: z.array(z.string().trim().min(3).max(200)).min(1),
-      guestPreview: z.boolean().optional() }).parse(input);
+      guestPreview: z.boolean().optional(), syncActiveTasks: z.boolean().optional() }).parse(input);
     const domains = [...new Set(data.domains.map(normalizeDomainEntry))];
     const trimmedPrice = data.price.trim();
     const price = /^(0|0\.0{1,2})$/.test(trimmedPrice) ? 0 : cents(trimmedPrice);
-    for (const domain of domains) validateLink(`https://${domain.replace(/^\*\./, "test.")}/`, [domain]);
+    for (const domain of domains) validateLink(sampleLinkForRule(domain), [domain]);
     if (data.priorityOpen && (!paymentConfigured() || price <= 0)) fail("请先配置 LDC 商户和有效价格，再开放加急");
     const [currentSettings] = await query("SELECT priority_open,priority_used FROM settings WHERE id=1 FOR UPDATE", [], db);
     const priorityUsed = !currentSettings.priority_open && data.priorityOpen ? 0 : Number(currentSettings.priority_used);
@@ -491,9 +502,15 @@ async function perform(db: DB, user: User, action: string, input: unknown): Prom
     await query(`UPDATE settings SET site_name=$1,announcement=$2,priority_open=$3,price_cents=$4,
       priority_capacity=$5,priority_used=$6,domains=$7,guest_preview=coalesce($8,guest_preview) WHERE id=1`,
       [data.siteName, data.announcement, priorityOpen, price, data.priorityCapacity, priorityUsed, domains, data.guestPreview ?? null], db);
+    let syncedCount = 0;
+    if (data.syncActiveTasks) {
+      const synced = await query("UPDATE tasks SET domains=$1 WHERE state IN ('DRAFT','OPEN','PAUSED') RETURNING id", [domains], db);
+      syncedCount = synced.length;
+    }
+    const syncNote = data.syncActiveTasks ? `，已同步更新 ${syncedCount} 个未结束任务` : "";
     return { message: data.priorityOpen && !priorityOpen
-      ? `站点设置已保存；本轮名额已满（${priorityUsed}/${data.priorityCapacity}），加急入口保持关闭`
-      : "站点设置已保存" };
+      ? `站点设置已保存${syncNote}；本轮名额已满（${priorityUsed}/${data.priorityCapacity}），加急入口保持关闭`
+      : `站点设置已保存${syncNote}` };
   }
   if (action === "role") {
     requireOwner(user);

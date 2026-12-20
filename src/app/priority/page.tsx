@@ -22,7 +22,7 @@ export default async function PriorityPage() {
   return (
     <div className="stack">
       <section className="priority-hero">
-        <img className="priority-showcase-bg" src="/visuals/priority-prism.jpg" alt="" />
+        <img className="priority-showcase-bg" src="/visuals/priority-express.jpg" alt="" />
         <div className="priority-showcase-scrim" aria-hidden="true" />
         <div className="priority-hero-content">
           <h1 className="row"><Zap size={26} />LDC 加急</h1>
@@ -30,7 +30,7 @@ export default async function PriorityPage() {
         </div>
         <div className="priority-hero-actions">
           <span className={`priority-status-pill${open ? "" : " is-closed"}`}>
-            <i />{open ? `OPEN · ${price}` : full ? "ROUND FULL" : "CLOSED"}
+            <i />{open ? `开放中 · ${price}` : full ? "本轮已满" : "暂未开放"}
           </span>
         </div>
       </section>
@@ -41,14 +41,14 @@ export default async function PriorityPage() {
             <Notice tone="warn">当前账号已暂停新的提交。</Notice>
           ) : open ? (
             <KineticSurface as="section" className="submit-panel stack">
-              <span className="eyebrow">PRIORITY SUBMISSION</span>
+              <span className="panel-kicker">提交加急链接</span>
               <ActionForm
                 action="priority"
                 csrf={csrf}
                 submitLabel={`前往 LDC 支付 ${price}`}
                 payload={{ expectedPrice: settings.price_cents }}
                 fields={[
-                  { name: "link", label: "加急链接", required: true, span: "full", placeholder: "https://", help: `支持域名：${settings.domains.join("、")}` },
+                  { name: "link", label: "加急链接", required: true, span: "full", placeholder: "https://", help: `支持规则：${settings.domains.join("、")}` },
                   { name: "note", label: "备注（可选）", as: "textarea", rows: 4, placeholder: "给管理员的补充说明" }
                 ]}
               />

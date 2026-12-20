@@ -19,9 +19,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <div className="stack">
       <section className="login-atelier">
         <div className="login-visual">
-          <img className="login-visual-img" src="/visuals/hero-signal.jpg" alt="" />
-          <div className="login-visual-scrim" aria-hidden="true" />
-          <div />
+          <div className="login-visual-art">
+            <img className="login-visual-img" src="/visuals/campus-pass-hero.jpg" alt="Google One 学生优惠通行证立体插画" />
+          </div>
           <div className="login-manifesto">
             <h2>精准调度每一条<br />值得被认真处理的链接</h2>
             <p>使用 Linux DO 官方授权登录，不接收密码，业务链接全程加密保存。</p>

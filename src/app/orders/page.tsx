@@ -50,7 +50,6 @@ export default async function OrdersPage() {
     <div className="stack">
       <header className="page-head">
         <div>
-          <span className="eyebrow">ORDER LEDGER</span>
           <h1>我的订单</h1>
           <p>查看加急链接的处理进度、LDC 分账与付款状态。</p>
         </div>

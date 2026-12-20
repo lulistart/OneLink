@@ -41,7 +41,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   ];
   return (
     <div className="stack workspace-stack">
-      <header className="page-head"><div><span className="eyebrow">INBOX</span><h1>链接收件箱</h1><p>收集在这里，处理后给用户一个结果。</p></div>
+      <header className="page-head"><div><h1>链接收件箱</h1><p>收集在这里，处理后给用户一个结果。</p></div>
         <div className="page-actions"><RefreshButton />{user.role === "OWNER" ? <Link className="button button-primary" href="/admin/tasks?new=1#new-task"><Plus size={16} />发布任务</Link> : null}</div>
       </header>
       <div className="inbox-stats">{tiles.map(tile => <Link className={"inbox-stat" + (tile.accent ? " accent" : "")} key={tile.label} href={tile.href}><span>{tile.label}</span><strong>{tile.value}</strong></Link>)}</div>
